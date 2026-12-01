@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>폭스 블래스터 — 2.5D 픽셀 여우 방치형 탄막 머지</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Jua&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <div id="app">
+    <!-- Warm Cozy RPG Top HUD -->
+    <header class="hud">
+      <div class="hud-left">
+        <div class="pill gold-pill">
+          <span class="coin-dot"></span>
+          <span id="hud-gold">0</span>
+        </div>
+        <div class="pill orb-pill" title="별빛 여우구슬 (환생 재화)">
+          <span class="orb-dot"></span>
+          <span id="hud-orbs">0</span>
+        </div>
+      </div>
+
+      <div class="hud-center">
+        <div id="hud-stage" class="stage-badge">1-1 햇살 여우숲</div>
+        <div id="hud-dps" class="dps-sub">DPS 0</div>
+      </div>
+
+      <div class="hud-right">
+        <button id="btn-retry-boss" class="mini-btn boss-btn hidden">👑 보스도전</button>
+        <button id="btn-mute" class="icon-btn" title="사운드 토글">🔊</button>
+      </div>
+    </header>
+
+    <!-- 2.5D HD-2D Pixel Battlefield -->
+    <section class="battle-wrap">
+      <canvas id="battle-canvas"></canvas>
+      <div id="toast-layer" class="toast-layer"></div>
+    </section>
+
+    <!-- Lower Cozy Wood & Cream Game Panel -->
+    <main class="lower-panel">
+      <nav class="tab-bar">
+        <button class="tab-btn active" data-tab="board">머지 보드</button>
+        <button class="tab-btn" data-tab="squad">여우단 · 강화</button>
+        <button class="tab-btn" data-tab="prestige">별빛 환생</button>
+      </nav>
+
+      <!-- TAB 1: Merge & Synergy Board -->
+      <div id="tab-board" class="tab-content active">
+        <div class="board-info-row">
+          <span id="board-hint" class="board-hint">같은 무기·칩을 합치고, 칩을 무기 상하좌우에 붙여보세요!</span>
+          <button id="btn-automerge" class="auto-btn hidden">자동머지 OFF</button>
+        </div>
+
+        <div class="board-container">
+          <svg id="synergy-svg" class="synergy-svg"></svg>
+          <div id="merge-grid" class="merge-grid"></div>
+        </div>
+
+        <div class="summon-row">
+          <button id="btn-summon-weapon" class="action-btn weapon-btn">
+            <span class="btn-title">무기 소환</span>
+            <span id="cost-weapon" class="btn-cost">20 G</span>
+          </button>
+          <button id="btn-summon-chip" class="action-btn chip-btn">
+            <span class="btn-title">시너지 칩</span>
+            <span id="cost-chip" class="btn-cost">55 G</span>
+          </button>
+          <div id="trash-zone" class="trash-zone" title="여기로 드래그해서 판매">
+            <span>🗑️</span>
+            <small>판매</small>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 2: Fox Squad & Gold Upgrades -->
+      <div id="tab-squad" class="tab-content">
+        <div class="scroll-list">
+          <div class="section-label">🦊 여우 특공대 (함께 사격 + 패시브 버프)</div>
+          <div id="fox-list" class="card-list"></div>
+
+          <div class="section-label">⚡ 기본 화력 업그레이드</div>
+          <div id="upgrade-list" class="card-list"></div>
+        </div>
+      </div>
+
+      <!-- TAB 3: Prestige -->
+      <div id="tab-prestige" class="tab-content">
+        <div class="scroll-list">
+          <div class="prestige-hero">
+            <div class="prestige-title">🌙 별빛 환생</div>
+            <p class="prestige-desc">스테이지 3 이상 도달 시 환생하여 <b>별빛 여우구슬</b>을 얻고 영구적으로 강해집니다! (해금한 여우와 구슬 강화는 유지)</p>
+            <div class="prestige-gain-row">
+              <span>획득 예정: <b id="prestige-preview" class="orb-text">✨ 0</b></span>
+              <button id="btn-prestige" class="action-btn prestige-btn">환생하기</button>
+            </div>
+          </div>
+
+          <div class="section-label">✨ 영구 여우구슬 강화</div>
+          <div id="prestige-list" class="card-list"></div>
+
+          <div class="reset-row">
+            <button id="btn-hard-reset" class="mini-btn danger-btn">세이브 초기화</button>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- Drag Ghost -->
+  <div id="drag-ghost" class="drag-ghost hidden"></div>
+
+  <!-- Offline Idle Reward Modal -->
+  <div id="offline-modal" class="modal hidden">
+    <div class="modal-card">
+      <div class="modal-title">🦊 오프라인 방치 보상!</div>
+      <p id="offline-msg" class="modal-text"></p>
+      <button id="btn-offline-ok" class="action-btn weapon-btn">보상 받기!</button>
+    </div>
+  </div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
