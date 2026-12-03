@@ -149,7 +149,32 @@ function updateHudAndButtons() {
   }
 
   updateBuyButtonStates();
+  updateQuickBar();
 }
+
+// 총잡이 고양이-style POWER / SPEED / MONEY quick upgrades on the battlefield
+function updateQuickBar() {
+  for (const btn of document.querySelectorAll('.quick-btn')) {
+    const upg = GOLD_UPGRADES.find((u) => u.id === btn.dataset.quick);
+    const lv = state.goldUpgrades[upg.id] || 0;
+    const maxed = lv >= upg.maxLevel;
+    const cost = getUpgradeCost(upg, lv);
+    btn.querySelector('.q-lv').textContent = `Lv.${lv}`;
+    btn.querySelector('.q-cost').textContent = maxed ? 'MAX' : formatNum(cost);
+    btn.disabled = maxed || state.gold < cost;
+  }
+}
+document.querySelectorAll('.quick-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    sfx.unlock();
+    if (buyGoldUpgrade(state, btn.dataset.quick)) {
+      sfx.summon();
+      refreshSynergies();
+      if (document.getElementById('tab-squad').classList.contains('active')) renderSquadTab();
+      saveState(state);
+    }
+  });
+});
 
 // Build 12 board cells
 const cellEls = [];
@@ -583,7 +608,7 @@ function renderSquadTab() {
         sfx.unlock();
         if (buyFox(state, fox.id)) {
           sfx.merge(6);
-          showToast(`🦊 ${fox.name}(${fox.title}) 합류!`);
+          showToast(`${fox.isCat ? "🐱" : "🦊"} ${fox.name}(${fox.title}) 합류!`);
           refreshSynergies();
           renderSquadTab();
           saveState(state);

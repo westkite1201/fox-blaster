@@ -716,6 +716,7 @@ export class BattleEngine {
         vz: 115 + Math.random() * 75,
         age: 0,
         phase: 'bounce',
+        bill: i % 2 === 0,
       });
     }
 
@@ -997,6 +998,21 @@ export class BattleEngine {
       const cy0 = snap(c.y - c.z - 10);
       ctx.fillStyle = 'rgba(20, 16, 30, 0.28)';
       ctx.fillRect(cx0 - PX * 2, snap(c.y), PX * 4, PX);
+      if (c.bill) {
+        // Pixel cash bill (8x5 art px) that flutters between flat and tilted
+        const flap = Math.floor(this.time * 8 + c.x * 0.1) % 2 === 0;
+        const bw = flap ? 4 : 3;
+        const bh = flap ? 2 : 3;
+        ctx.fillStyle = OUTLINE;
+        ctx.fillRect(cx0 - PX * (bw + 1), cy0 - PX * (bh + 1), PX * (bw * 2 + 2), PX * (bh * 2 + 2));
+        ctx.fillStyle = '#5fd06a';
+        ctx.fillRect(cx0 - PX * bw, cy0 - PX * bh, PX * bw * 2, PX * bh * 2);
+        ctx.fillStyle = '#2f8a44';
+        ctx.fillRect(cx0 - PX, cy0 - PX * (bh - 1), PX * 2, PX * (bh * 2 - 2));
+        ctx.fillStyle = '#b8f5a8';
+        ctx.fillRect(cx0 - PX * bw, cy0 - PX * bh, PX * bw * 2, PX);
+        continue;
+      }
       const edge = Math.floor(this.time * 10 + c.x) % 4 === 0;
       const hw = edge ? 1 : 2;
       ctx.fillStyle = OUTLINE;

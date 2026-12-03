@@ -129,6 +129,7 @@ export function getGlobalBonuses(state) {
     if (fox.buff.fireRate) fireRateMult *= 1 + fox.buff.fireRate;
     if (fox.buff.critChance) critChance += fox.buff.critChance;
     if (fox.buff.extraShots) extraShots += fox.buff.extraShots;
+    if (fox.buff.gold) goldMult *= 1 + fox.buff.gold;
   }
 
   return {

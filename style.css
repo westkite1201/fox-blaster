@@ -1337,3 +1337,43 @@ html, body { background: #0e0c17; }
   border-color: #b06cff !important;
   border-style: dashed !important;
 }
+
+/* ===================================================================
+   총잡이 고양이-style quick upgrade bar (POWER / SPEED / MONEY)
+   =================================================================== */
+.quick-upg {
+  position: absolute;
+  left: 50%;
+  bottom: 8px;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 6px;
+  z-index: 5;
+}
+.quick-btn {
+  width: 92px;
+  display: grid;
+  grid-template-rows: auto auto auto;
+  justify-items: center;
+  padding: 3px 4px 4px;
+  font-family: inherit;
+  color: #fff;
+  border: 3px solid var(--px-ink);
+  box-shadow: inset 2px 2px 0 rgba(255, 255, 255, 0.4), inset -2px -2px 0 rgba(0, 0, 0, 0.3), 0 3px 0 var(--px-ink);
+  cursor: pointer;
+}
+.quick-btn:active:not(:disabled) { transform: translateY(2px); box-shadow: inset 2px 2px 0 rgba(0, 0, 0, 0.3); }
+.quick-btn:disabled { filter: grayscale(0.6) brightness(0.75); cursor: not-allowed; }
+.q-atk { background: #e8504a; }
+.q-rate { background: #3fa9f5; }
+.q-gold { background: #3fbf5f; }
+.q-name { font-size: 11px; text-shadow: 1px 1px 0 var(--px-ink); letter-spacing: 1px; }
+.q-lv { font-size: 15px; line-height: 16px; text-shadow: 2px 2px 0 var(--px-ink); }
+.q-cost {
+  margin-top: 2px;
+  padding: 0 6px;
+  font-size: 11px;
+  color: #ffd84a;
+  background: var(--px-ink);
+}
+.q-cost::before { content: ''; display: inline-block; width: 6px; height: 6px; margin-right: 3px; background: #ffd84a; box-shadow: 0 0 0 1px #8a6a10; }
