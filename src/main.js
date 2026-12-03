@@ -62,14 +62,31 @@ function getFoxIconURL(fox) {
 const { state, offlineReward } = loadState();
 
 // DOM Elements
+const appEl = document.getElementById('app');
 const canvas = document.getElementById('battle-canvas');
 const hudGold = document.getElementById('hud-gold');
 const hudOrbs = document.getElementById('hud-orbs');
 const hudStage = document.getElementById('hud-stage');
 const hudDps = document.getElementById('hud-dps');
 const btnRetryBoss = document.getElementById('btn-retry-boss');
+const btnHome = document.getElementById('btn-home');
+const btnPlay = document.getElementById('btn-play');
+const playSubEl = document.getElementById('play-sub');
 const btnMute = document.getElementById('btn-mute');
 const toastLayer = document.getElementById('toast-layer');
+const globalToastLayer = document.getElementById('global-toast-layer');
+const waveProgressEls = Array.from(document.querySelectorAll('#wave-progress .wp-step'));
+
+const lobbyStageNameEl = document.getElementById('lobby-stage-name');
+const lobbySquadStageEl = document.getElementById('lobby-squad-stage');
+const lobbyMaxStageEl = document.getElementById('lobby-max-stage');
+const lobbyDpsEl = document.getElementById('lobby-dps');
+const lobbyCodexEl = document.getElementById('lobby-codex');
+const codexGridEl = document.getElementById('codex-grid');
+const codexBonusTextEl = document.getElementById('codex-bonus-text');
+const btnLobbyGacha = document.getElementById('btn-lobby-gacha');
+const costLobbyGachaEl = document.getElementById('cost-lobby-gacha');
+let inLobby = true;
 
 const mergeGridEl = document.getElementById('merge-grid');
 const synergySvg = document.getElementById('synergy-svg');
@@ -98,11 +115,12 @@ const offlineMsg = document.getElementById('offline-msg');
 const btnOfflineOk = document.getElementById('btn-offline-ok');
 
 function showToast(msg) {
+  const layer = inLobby ? globalToastLayer : toastLayer;
   const el = document.createElement('div');
   el.className = 'toast';
   el.textContent = msg;
-  toastLayer.appendChild(el);
-  if (toastLayer.children.length > 3) toastLayer.firstChild.remove();
+  layer.appendChild(el);
+  if (layer.children.length > 3) layer.firstChild.remove();
   setTimeout(() => el.remove(), 2400);
 }
 
@@ -140,7 +158,8 @@ function updateHudAndButtons() {
   hudStage.textContent = `${state.stage}-${waveText} ${biome.name}`;
   hudDps.textContent = `DPS ${formatNum(currentSynergies.totalDps)}`;
 
-  btnRetryBoss.classList.toggle('hidden', !state.farmingBossLock);
+  btnRetryBoss.classList.toggle('hidden', inLobby || !state.farmingBossLock);
+  btnHome.classList.toggle('hidden', inLobby);
 
   const sCost = getSlotSpinCost(state.weaponSummons);
   const hasSpace = state.board.some((c) => c === null);
@@ -148,8 +167,19 @@ function updateHudAndButtons() {
   costSpinEl.textContent = hasSpace ? `${formatNum(sCost)} G` : '보드 가득';
   btnSpin.disabled = spinning || state.gold < sCost || !hasSpace;
   hudGems.textContent = formatNum(state.gems || 0);
-  costGachaEl.textContent = hasSpace ? `💎${GEM_GACHA_COST}` : '보드 가득';
-  btnGacha.disabled = spinning || (state.gems || 0) < GEM_GACHA_COST || !hasSpace;
+  const gachaText = hasSpace ? `💎${GEM_GACHA_COST}` : '보드 가득';
+  const gachaDisabled = spinning || (state.gems || 0) < GEM_GACHA_COST || !hasSpace;
+  costGachaEl.textContent = gachaText;
+  btnGacha.disabled = gachaDisabled;
+  costLobbyGachaEl.textContent = gachaText;
+  btnLobbyGacha.disabled = gachaDisabled;
+
+  // Wave progress indicator on battlefield
+  waveProgressEls.forEach((el, idx) => {
+    const step = idx + 1;
+    el.classList.toggle('done', !state.farmingBossLock && step < state.wave);
+    el.classList.toggle('cur', !state.farmingBossLock && step === state.wave);
+  });
 
   const autoUnlocked = (state.prestigeUpgrades.autoMerge || 0) > 0;
   btnAutoMerge.classList.toggle('hidden', !autoUnlocked);
@@ -160,6 +190,7 @@ function updateHudAndButtons() {
 
   updateBuyButtonStates();
   updateQuickBar();
+  if (inLobby) renderLobbyHero();
 }
 
 // 총잡이 고양이-style POWER / SPEED / MONEY quick upgrades on the battlefield
@@ -180,7 +211,7 @@ document.querySelectorAll('.quick-btn').forEach((btn) => {
     if (buyGoldUpgrade(state, btn.dataset.quick)) {
       sfx.summon();
       refreshSynergies();
-      if (document.getElementById('tab-squad').classList.contains('active')) renderSquadTab();
+      renderSquadTab();
       saveState(state);
     }
   });
@@ -552,13 +583,13 @@ btnSpin.addEventListener('click', () => {
   }, 60);
 });
 
-// 총잡이 고양이-style diamond gun draw
-btnGacha.addEventListener('click', () => {
+// 총잡이 고양이-style diamond gun draw (usable from both Battle & Lobby Armory)
+function runGemGacha() {
   sfx.unlock();
   if (spinning) return;
   const res = gachaGun(state);
   if (!res.ok) {
-    if (res.reason === 'full') showToast('📦 보드가 가득 찼어요! 합치거나 흡수해서 자리를 비우세요!');
+    if (res.reason === 'full') showToast('📦 보드가 가득 찼어요! 전투에서 합치거나 흡수해 자리를 비우세요!');
     else showToast('💎 다이아가 부족해요! 다이아 나무를 부수거나 보스를 잡으세요!');
     return;
   }
@@ -576,9 +607,49 @@ btnGacha.addEventListener('click', () => {
     showToast(`💎 ${g}급 ${w.name} 획득!${optText}`);
   } else {
     sfx.summon();
+    if (inLobby) showToast(`💎 ${g}급 ${w.name} 획득!${optText}`);
   }
   refreshSynergies(res.slot);
+  renderArmoryTab();
   saveState(state);
+}
+btnGacha.addEventListener('click', runGemGacha);
+btnLobbyGacha.addEventListener('click', runGemGacha);
+
+let battleStarted = false;
+function setScreen(mode) {
+  inLobby = mode === 'lobby';
+  appEl.classList.toggle('in-lobby', inLobby);
+  if (inLobby) {
+    renderLobbyHero();
+    renderSquadTab();
+    renderArmoryTab();
+    renderPrestigeTab();
+  } else {
+    engine.resize();
+    if (!battleStarted || engine.obstacles.length === 0) {
+      engine.spawnWave();
+      battleStarted = true;
+    }
+    requestAnimationFrame(() => {
+      engine.resize();
+      renderBoard();
+      renderSynergyLines();
+    });
+  }
+  updateHudAndButtons();
+}
+
+btnPlay.addEventListener('click', () => {
+  sfx.unlock();
+  sfx.merge(4);
+  setScreen('battle');
+});
+
+btnHome.addEventListener('click', () => {
+  sfx.unlock();
+  sfx.click();
+  setScreen('lobby');
 });
 
 btnAutoMerge.addEventListener('click', () => {
@@ -601,18 +672,63 @@ btnMute.addEventListener('click', () => {
   btnMute.textContent = muted ? '🔇' : '🔊';
 });
 
-document.querySelectorAll('.tab-btn').forEach((btn) => {
+// Lobby Tabs (강화 / 부대 / 무기고 / 환생)
+document.querySelectorAll('.lobby-tabs .tab-btn').forEach((btn) => {
   btn.addEventListener('click', () => {
     sfx.unlock();
     sfx.click();
-    const tab = btn.dataset.tab;
-    document.querySelectorAll('.tab-btn').forEach((b) => b.classList.toggle('active', b === btn));
-    document.querySelectorAll('.tab-content').forEach((c) => c.classList.toggle('active', c.id === `tab-${tab}`));
-    if (tab === 'board') requestAnimationFrame(renderSynergyLines);
-    if (tab === 'squad') renderSquadTab();
+    const tab = btn.dataset.ltab;
+    document.querySelectorAll('.lobby-tabs .tab-btn').forEach((b) => b.classList.toggle('active', b === btn));
+    document.querySelectorAll('#lobby-panel .tab-content').forEach((c) => c.classList.toggle('active', c.id === `ltab-${tab}`));
+    if (tab === 'upgrade' || tab === 'squad') renderSquadTab();
+    if (tab === 'armory') renderArmoryTab();
     if (tab === 'prestige') renderPrestigeTab();
   });
 });
+
+function renderLobbyHero() {
+  const biome = getBiomeForStage(state.stage);
+  const waveText = state.farmingBossLock ? '파밍' : `${state.wave}/5`;
+  lobbyStageNameEl.textContent = `STAGE ${state.stage} · ${biome.name}`;
+  playSubEl.textContent = `${state.stage}-${waveText} ${biome.name}`;
+  lobbyMaxStageEl.textContent = `ST.${state.maxStage}`;
+  lobbyDpsEl.textContent = formatNum(currentSynergies.totalDps);
+  const discovered = state.discoveredTiers?.length || 1;
+  lobbyCodexEl.textContent = `${discovered}/${WEAPONS.length}`;
+
+  // Show unlocked foxes standing on the pixel grass
+  const key = state.unlockedFoxes.join(',');
+  if (lobbySquadStageEl.dataset.foxes !== key) {
+    lobbySquadStageEl.dataset.foxes = key;
+    lobbySquadStageEl.innerHTML = '';
+    for (const foxId of state.unlockedFoxes) {
+      const fox = FOXES.find((f) => f.id === foxId);
+      if (!fox) continue;
+      const wrap = document.createElement('div');
+      wrap.className = 'lobby-fox';
+      wrap.innerHTML = `<img src="${getFoxIconURL(fox)}" alt="${fox.name}" /><span>${fox.name}</span>`;
+      lobbySquadStageEl.appendChild(wrap);
+    }
+  }
+}
+
+function renderArmoryTab() {
+  const discovered = state.discoveredTiers || [1];
+  const bonusPct = Math.max(0, discovered.length - 1) * 10;
+  codexBonusTextEl.textContent = `무기 도감 ${discovered.length}/${WEAPONS.length} · 전체 공격력 +${bonusPct}%`;
+  codexGridEl.innerHTML = '';
+  for (const w of WEAPONS) {
+    const owned = discovered.includes(w.tier);
+    const card = document.createElement('div');
+    card.className = `codex-card ${owned ? 'unlocked' : 'locked'}`;
+    card.innerHTML = `
+      <span class="codex-grade" style="color:${gradeColor(w.tier)}">${gradeOf(w.tier)}</span>
+      <img class="codex-img" src="${getWeaponIconURL(w.tier)}" alt="${owned ? w.name : '???'}" />
+      <span class="codex-name">${owned ? w.short : '???'}</span>
+    `;
+    codexGridEl.appendChild(card);
+  }
+}
 
 // Squad Tab
 function renderSquadTab() {
@@ -758,9 +874,14 @@ btnPrestige.addEventListener('click', () => {
   if (gain > 0) {
     sfx.fever();
     showToast(`환생 완료! 메달 +${formatNum(gain)} 획득!`);
-    engine.spawnWave();
+    battleStarted = false;
+    if (!inLobby) {
+      engine.spawnWave();
+      battleStarted = true;
+    }
     refreshSynergies();
     renderSquadTab();
+    renderArmoryTab();
     renderPrestigeTab();
     saveState(state);
   }
@@ -770,9 +891,14 @@ btnHardReset.addEventListener('click', () => {
   if (!confirm('정말 세이브 데이터를 처음부터 초기화할까요?')) return;
   localStorage.removeItem('fox_blaster_save_v1');
   Object.assign(state, createInitialState());
-  engine.spawnWave();
+  battleStarted = false;
+  if (!inLobby) {
+    engine.spawnWave();
+    battleStarted = true;
+  }
   refreshSynergies();
   renderSquadTab();
+  renderArmoryTab();
   renderPrestigeTab();
   showToast('🔄 초기화 완료!');
 });
@@ -805,25 +931,29 @@ setInterval(() => {
 setInterval(() => saveState(state), 6000);
 
 window.addEventListener('resize', () => {
-  engine.resize();
-  renderSynergyLines();
+  if (!inLobby) {
+    engine.resize();
+    renderSynergyLines();
+  }
 });
 
 // Boot after preloading high-craft pixel art assets
 preloadAllAssets().then(() => {
-  engine.resize();
   renderBoard();
   renderSquadTab();
+  renderArmoryTab();
   renderPrestigeTab();
+  renderLobbyHero();
   updateHudAndButtons();
-  engine.spawnWave();
 
   let lastTime = null;
   function loop(now) {
     const dt = lastTime === null ? 0.016 : Math.max(0, Math.min(0.05, (now - lastTime) / 1000));
     lastTime = now;
-    engine.update(dt);
-    engine.render();
+    if (!inLobby) {
+      engine.update(dt);
+      engine.render();
+    }
     requestAnimationFrame(loop);
   }
   requestAnimationFrame(loop);

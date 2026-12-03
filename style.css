@@ -1395,3 +1395,313 @@ html, body { background: #0e0c17; }
   background: var(--px-ink);
 }
 .q-cost::before { content: ''; display: inline-block; width: 6px; height: 6px; margin-right: 3px; background: #ffd84a; box-shadow: 0 0 0 1px #8a6a10; }
+
+/* ===================================================================
+   Main Page (Lobby) + Armory Codex + Wave Progress Bar
+   =================================================================== */
+#app.in-lobby .battle-wrap,
+#app.in-lobby .lower-panel { display: none; }
+#app:not(.in-lobby) .lobby-hero,
+#app:not(.in-lobby) .lobby-panel { display: none; }
+
+.home-btn {
+  background: #4a4470;
+  color: #fff;
+  border: 3px solid var(--px-ink);
+  box-shadow: inset 2px 2px 0 var(--px-hi), inset -2px -2px 0 var(--px-lo), 0 3px 0 var(--px-ink);
+  text-shadow: 1px 1px 0 var(--px-ink);
+}
+.home-btn:active { transform: translateY(2px); }
+
+.global-toast {
+  position: fixed;
+  top: 64px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(420px, 90vw);
+  z-index: 50;
+}
+
+/* Lobby Left Column: Pixel Meadow Hero Showcase */
+.lobby-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: 18px 22px 20px;
+  min-height: 0;
+  border-right: 4px solid var(--px-ink);
+  background:
+    repeating-conic-gradient(#6ec454 0% 25%, #63b54b 0% 50%) 0 0 / 32px 32px;
+  position: relative;
+  overflow: hidden;
+}
+.lobby-hero::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(20, 17, 31, 0.42) 0%, rgba(20, 17, 31, 0.08) 40%, rgba(20, 17, 31, 0.48) 100%);
+  pointer-events: none;
+}
+.lobby-hero > * { position: relative; z-index: 1; }
+
+.lobby-banner {
+  text-align: center;
+  background: var(--px-panel-2);
+  border: 4px solid var(--px-ink);
+  box-shadow: inset 3px 3px 0 var(--px-hi), inset -3px -3px 0 var(--px-lo), 0 5px 0 var(--px-ink);
+  padding: 10px 26px;
+}
+.lobby-logo {
+  font-size: 28px;
+  letter-spacing: 2px;
+  color: #ffd84a;
+  text-shadow: 3px 3px 0 var(--px-ink);
+}
+.lobby-sub {
+  font-size: 12px;
+  color: #d6ceff;
+  margin-top: 2px;
+  letter-spacing: 0.5px;
+}
+
+.lobby-stage-card {
+  width: 100%;
+  max-width: 480px;
+  background: rgba(28, 25, 48, 0.92);
+  border: 4px solid var(--px-ink);
+  box-shadow: inset 3px 3px 0 var(--px-hi), inset -3px -3px 0 var(--px-lo), 0 5px 0 var(--px-ink);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.lobby-stage-name {
+  text-align: center;
+  font-size: 15px;
+  color: #98ffbe;
+  text-shadow: 2px 2px 0 var(--px-ink);
+}
+.lobby-squad-stage {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 16px;
+  min-height: 92px;
+  padding: 10px 8px 6px;
+  background:
+    linear-gradient(180deg, #74c259 0 52%, #c9a775 52% 100%);
+  border: 3px solid var(--px-ink);
+  box-shadow: inset 2px 2px 0 rgba(255, 255, 255, 0.25), inset -2px -2px 0 rgba(0, 0, 0, 0.35);
+}
+.lobby-fox {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+}
+.lobby-fox img {
+  width: 56px;
+  height: 56px;
+  object-fit: contain;
+  image-rendering: pixelated;
+  animation: foxIdle 0.9s steps(2) infinite;
+}
+.lobby-fox:nth-child(2) img { animation-delay: 0.2s; }
+.lobby-fox:nth-child(3) img { animation-delay: 0.4s; }
+.lobby-fox:nth-child(4) img { animation-delay: 0.6s; }
+.lobby-fox span {
+  font-size: 10px;
+  color: #fff;
+  background: var(--px-ink);
+  padding: 1px 5px;
+}
+@keyframes foxIdle {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-3px); }
+}
+
+.lobby-stats-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+.lobby-stat {
+  background: var(--px-slot);
+  border: 2px solid var(--px-ink);
+  padding: 5px 6px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.lobby-stat span { font-size: 10px; color: var(--px-sub); }
+.lobby-stat b { font-size: 14px; color: #ffd84a; }
+
+.play-btn {
+  width: 100%;
+  max-width: 340px;
+  padding: 12px 16px;
+  background: #3fbf5f;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+.play-btn .btn-title { font-size: 22px; letter-spacing: 2px; }
+.play-btn .btn-cost { font-size: 12px; padding: 2px 10px; }
+
+/* Lobby Right Column: Upgrade / Squad / Armory / Rebirth */
+.lobby-panel {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  background: var(--px-panel);
+}
+.lobby-tabs {
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+}
+.lobby-tabs .tab-btn { font-size: 12px; padding: 7px 2px 6px; }
+
+/* Armory / Weapon Codex */
+.armory-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+.codex-bonus {
+  font-size: 12px;
+  color: #98ffbe;
+  background: var(--px-ink);
+  border: 2px solid #3a3458;
+  padding: 3px 8px;
+  width: 100%;
+  text-align: center;
+}
+.codex-grid {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  grid-template-rows: repeat(2, 1fr);
+  gap: 5px;
+  margin-bottom: 8px;
+}
+.codex-card {
+  position: relative;
+  background: var(--px-slot);
+  border: 3px solid var(--px-ink);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 2px;
+  gap: 2px;
+  box-shadow: inset 2px 2px 0 var(--px-lo);
+}
+.codex-card.unlocked {
+  background: #35305a;
+  box-shadow: inset 2px 2px 0 var(--px-hi), inset -2px -2px 0 var(--px-lo);
+}
+.codex-grade {
+  position: absolute;
+  top: 2px;
+  left: 3px;
+  font-size: 10px;
+  background: var(--px-ink);
+  padding: 0 3px;
+}
+.codex-img {
+  width: 44px;
+  height: 26px;
+  object-fit: contain;
+  image-rendering: pixelated;
+  margin-top: 8px;
+}
+.codex-card.locked .codex-img {
+  filter: brightness(0) opacity(0.35);
+}
+.codex-name {
+  font-size: 10px;
+  color: var(--px-text);
+  white-space: nowrap;
+}
+.codex-card.locked .codex-name { color: #6e6790; }
+
+.armory-gacha-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: var(--px-panel-2);
+  border: 3px solid var(--px-ink);
+  box-shadow: inset 2px 2px 0 var(--px-hi), inset -2px -2px 0 var(--px-lo);
+  padding: 8px 10px;
+}
+.armory-gacha-info { min-width: 0; }
+.lobby-gacha-btn {
+  grid-column: auto;
+  min-width: 82px;
+  padding: 6px 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+/* Battle Panel Header + Wave Progress Bar */
+.battle-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 10px;
+  background: var(--px-ink);
+  border-bottom: 3px solid #0a0812;
+}
+.panel-title {
+  font-size: 13px;
+  color: #ffd84a;
+  letter-spacing: 0.5px;
+}
+
+.wave-progress {
+  position: absolute;
+  top: 8px;
+  right: 10px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  background: rgba(20, 17, 31, 0.82);
+  border: 2px solid var(--px-ink);
+  padding: 3px 6px;
+  z-index: 4;
+  pointer-events: none;
+}
+.wp-step {
+  width: 20px;
+  height: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  background: #2e2948;
+  color: #8f88b0;
+  border: 2px solid var(--px-ink);
+}
+.wp-step.done { background: #3fbf5f; color: var(--px-ink); }
+.wp-step.cur { background: #ffd84a; color: var(--px-ink); }
+.wp-step.wp-boss.cur { background: #ff4d6d; color: #fff; }
+
+@media (max-width: 780px) {
+  .lobby-hero {
+    border-right: none;
+    border-bottom: 4px solid var(--px-ink);
+    padding: 10px 12px;
+  }
+}

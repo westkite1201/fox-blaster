@@ -117,6 +117,8 @@ export function getAdjacentIndices(index) {
 export function getGlobalBonuses(state) {
   let damageMult = 1 + (state.goldUpgrades.atk || 0) * 0.2;
   damageMult *= 1 + (state.prestigeUpgrades.orbAtk || 0) * 0.5;
+  const codexBonus = Math.max(0, (state.discoveredTiers?.length || 1) - 1) * 0.1;
+  damageMult *= 1 + codexBonus;
 
   let fireRateMult = 1 + (state.goldUpgrades.rate || 0) * 0.1;
   let goldMult = 1 + (state.goldUpgrades.gold || 0) * 0.25;
