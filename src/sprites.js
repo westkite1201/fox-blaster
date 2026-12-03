@@ -1,25 +1,30 @@
 // High-Craft 2.5D Pixel Art Asset Loader & Silhouette Flash Generator
 
 const ASSET_MANIFEST = {
-  bg_forest: './assets/bg_forest.jpg',
-  bg_snow: './assets/bg_snow.jpg',
   fox_red: './assets/fox_red.png',
   fox_arctic: './assets/fox_arctic.png',
   fox_sakura: './assets/fox_sakura.png',
   fox_starlight: './assets/fox_starlight.png',
-  fox_honey: './assets/fox_honey.png',
-  wpn_blaster: './assets/wpn_blaster.png',
-  wpn_smg: './assets/wpn_smg.png',
-  wpn_rocket: './assets/wpn_rocket.png',
-  wpn_nova: './assets/wpn_nova.png',
+  wpn_t1: './assets/wpn_t1.png',
+  wpn_t2: './assets/wpn_t2.png',
+  wpn_t3: './assets/wpn_t3.png',
+  wpn_t4: './assets/wpn_t4.png',
+  wpn_t5: './assets/wpn_t5.png',
+  wpn_t6: './assets/wpn_t6.png',
+  wpn_t7: './assets/wpn_t7.png',
+  wpn_t8: './assets/wpn_t8.png',
+  wpn_t9: './assets/wpn_t9.png',
+  wpn_t10: './assets/wpn_t10.png',
   chip_split: './assets/chip_split.png',
   chip_foxfire: './assets/chip_foxfire.png',
   chip_chain: './assets/chip_chain.png',
   chip_haste: './assets/chip_haste.png',
-  obs_stump: './assets/obs_stump.png',
-  obs_crystal: './assets/obs_crystal.png',
+  obs_zombie: './assets/obs_zombie.png',
+  obs_slime: './assets/obs_slime.png',
+  obs_skeleton: './assets/obs_skeleton.png',
+  obs_imp: './assets/obs_imp.png',
   obs_chest: './assets/obs_chest.png',
-  obs_golem: './assets/obs_golem.png',
+  obs_king: './assets/obs_king.png',
 };
 
 const images = new Map();
@@ -69,5 +74,5 @@ export function getAssetURL(key) {
 export function getObstacleAsset(kind, isFlash = false) {
   const key = `obs_${kind}`;
   if (isFlash && flashCanvases.has(key)) return flashCanvases.get(key);
-  return images.get(key) || images.get('obs_stump') || null;
+  return images.get(key) || images.get('obs_zombie') || null;
 }

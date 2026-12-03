@@ -215,7 +215,6 @@ function renderBoard(popSlot = -1) {
 
       const label = document.createElement('span');
       label.className = 'cell-label';
-      label.style.color = c.color;
       label.textContent = c.short;
       el.appendChild(label);
     } else {
@@ -575,7 +574,7 @@ btnPrestige.addEventListener('click', () => {
   const gain = performPrestige(state);
   if (gain > 0) {
     sfx.fever();
-    showToast(`🌙 환생 완료! ✨ 별빛 여우구슬 +${formatNum(gain)} 획득!`);
+    showToast(`환생 완료! 메달 +${formatNum(gain)} 획득!`);
     engine.spawnWave();
     refreshSynergies();
     renderSquadTab();
