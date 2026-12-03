@@ -15,6 +15,13 @@ import {
   getStageGoldBase,
   getUpgradeCost,
   getWeaponSummonCost,
+  getSlotSpinCost,
+  SLOT_SYMBOLS,
+  SLOT_LINES,
+  WEAPON_OPTIONS,
+  ABSORB_DMG_PER_TIER,
+  GEM_GACHA_COST,
+  GEM_GACHA_WEIGHTS,
 } from './data.js';
 
 const SAVE_KEY = 'fox_blaster_save_v1';
@@ -28,6 +35,7 @@ export function createInitialState() {
 
   return {
     gold: 60,
+    gems: 45,
     orbs: 0,
     stage: 1,
     wave: 1,
@@ -109,6 +117,8 @@ export function getAdjacentIndices(index) {
 export function getGlobalBonuses(state) {
   let damageMult = 1 + (state.goldUpgrades.atk || 0) * 0.2;
   damageMult *= 1 + (state.prestigeUpgrades.orbAtk || 0) * 0.5;
+  const codexBonus = Math.max(0, (state.discoveredTiers?.length || 1) - 1) * 0.1;
+  damageMult *= 1 + codexBonus;
 
   let fireRateMult = 1 + (state.goldUpgrades.rate || 0) * 0.1;
   let goldMult = 1 + (state.goldUpgrades.gold || 0) * 0.25;
@@ -124,6 +134,7 @@ export function getGlobalBonuses(state) {
     if (fox.buff.fireRate) fireRateMult *= 1 + fox.buff.fireRate;
     if (fox.buff.critChance) critChance += fox.buff.critChance;
     if (fox.buff.extraShots) extraShots += fox.buff.extraShots;
+    if (fox.buff.gold) goldMult *= 1 + fox.buff.gold;
   }
 
   return {
@@ -168,13 +179,24 @@ export function computeBoardSynergies(state) {
       if (n.chipId === 'haste') hasteBonus += val;
     }
 
+    // Slot random option + absorbed power
+    const opt = cell.opt;
+    let optDmg = 0;
+    let optRate = 0;
+    let critBonus = 0;
+    if (opt && opt.kind === 'dmg') optDmg = opt.val;
+    if (opt && opt.kind === 'rate') optRate = opt.val;
+    if (opt && opt.kind === 'crit') critBonus = opt.val;
+    if (opt && opt.kind === 'shots') extraShots += opt.val;
+    const powerMult = 1 + (cell.power || 0) * ABSORB_DMG_PER_TIER;
+
     const totalShots = Math.min(14, base.shots + extraShots);
-    const damage = base.damage * bonuses.damageMult * (1 + foxfireBonus);
-    const fireRate = base.fireRate * bonuses.fireRateMult * (1 + hasteBonus);
+    const damage = base.damage * bonuses.damageMult * (1 + foxfireBonus) * (1 + optDmg) * powerMult;
+    const fireRate = base.fireRate * bonuses.fireRateMult * (1 + hasteBonus) * (1 + optRate);
     const splash = (base.splash || 0) + (foxfireBonus > 0 ? 58 : 0);
     const spread = Math.min(0.62, base.spread + Math.max(0, extraShots) * 0.045);
 
-    const dps = damage * totalShots * fireRate * (1 + bonuses.critChance);
+    const dps = damage * totalShots * fireRate * (1 + Math.min(0.95, bonuses.critChance + critBonus));
 
     weaponSpecs.set(i, {
       cellIdx: i,
@@ -186,6 +208,9 @@ export function computeBoardSynergies(state) {
       spread,
       splash,
       chainCount,
+      critBonus,
+      opt: opt || null,
+      power: cell.power || 0,
       foxfire: foxfireBonus > 0,
       haste: hasteBonus > 0,
       split: extraShots > bonuses.extraShots,
@@ -239,6 +264,116 @@ export function summonChip(state) {
   return { ok: true, slot: empty, chipId };
 }
 
+export function rollWeaponOption() {
+  const r = Math.random();
+  const kind = r < 0.36 ? 'dmg' : r < 0.68 ? 'rate' : r < 0.92 ? 'crit' : 'shots';
+  const def = WEAPON_OPTIONS[kind];
+  const val = kind === 'shots' ? 1 : +(def.min + Math.random() * (def.max - def.min)).toFixed(2);
+  return { kind, val };
+}
+
+function rollSymbol() {
+  const total = SLOT_SYMBOLS.reduce((s, x) => s + x.weight, 0);
+  let r = Math.random() * total;
+  for (const s of SLOT_SYMBOLS) {
+    r -= s.weight;
+    if (r <= 0) return s.id;
+  }
+  return SLOT_SYMBOLS[0].id;
+}
+
+export function getBaseTier(state) {
+  return Math.min(WEAPONS.length, 1 + (state.prestigeUpgrades.startTier || 0));
+}
+
+// Slotbound-style spin: 3x3 reels, 8 lines. Returns grid + resolved rewards.
+export function spinSlot(state) {
+  const cost = getSlotSpinCost(state.weaponSummons);
+  if (state.gold < cost) return { ok: false, reason: 'gold' };
+  if (findEmptySlot(state) === -1) return { ok: false, reason: 'full' };
+
+  state.gold -= cost;
+  state.weaponSummons += 1;
+
+  const grid = Array.from({ length: 9 }, rollSymbol);
+  const baseTier = getBaseTier(state);
+  const lines = [];
+  for (const line of SLOT_LINES) {
+    const s = grid[line[0]];
+    if (grid[line[1]] === s && grid[line[2]] === s) lines.push({ cells: line, symbol: s });
+  }
+  const starCount = grid.filter((g) => g === 'star').length;
+  const jackpot = starCount >= 3 || lines.some((l) => l.symbol === 'star');
+
+  // Build reward list
+  const rewards = [];
+  if (jackpot) rewards.push({ kind: 'weapon', tier: baseTier + 3, jackpot: true });
+  for (const l of lines) {
+    if (l.symbol === 'star') continue; // already covered by jackpot
+    if (l.symbol === 'gun') rewards.push({ kind: 'weapon', tier: baseTier + 1 });
+    else if (l.symbol === 'coin') rewards.push({ kind: 'gold', amount: cost * 3 });
+    else rewards.push({ kind: 'chip', chipId: l.symbol, level: 2 });
+  }
+  if (rewards.length === 0) {
+    const c = grid[4];
+    if (c === 'gun') rewards.push({ kind: 'weapon', tier: baseTier });
+    else if (c === 'coin') rewards.push({ kind: 'gold', amount: Math.floor(cost * 0.6) });
+    else if (c === 'star') rewards.push({ kind: 'weapon', tier: baseTier + 1 });
+    else rewards.push({ kind: 'chip', chipId: c, level: 1 });
+  }
+
+  // Apply rewards; overflow converts to gold
+  const slots = [];
+  let goldGained = 0;
+  for (const rw of rewards) {
+    if (rw.kind === 'gold') {
+      goldGained += rw.amount;
+      continue;
+    }
+    const empty = findEmptySlot(state);
+    if (empty === -1) {
+      goldGained += Math.floor(cost * (rw.kind === 'weapon' ? rw.tier : rw.level));
+      rw.overflow = true;
+      continue;
+    }
+    if (rw.kind === 'weapon') {
+      rw.tier = Math.min(WEAPONS.length, rw.tier);
+      rw.opt = rollWeaponOption();
+      state.board[empty] = { type: 'weapon', tier: rw.tier, opt: rw.opt };
+      if (!state.discoveredTiers.includes(rw.tier)) state.discoveredTiers.push(rw.tier);
+    } else {
+      state.board[empty] = { type: 'chip', chipId: rw.chipId, level: rw.level };
+    }
+    rw.slot = empty;
+    slots.push(empty);
+  }
+  state.gold += goldGained;
+
+  return { ok: true, cost, grid, lines, jackpot, rewards, slots, goldGained };
+}
+
+// 총잡이 고양이-style diamond gun draw: spend gems for a random-grade gun
+export function gachaGun(state) {
+  if ((state.gems || 0) < GEM_GACHA_COST) return { ok: false, reason: 'gems' };
+  const empty = findEmptySlot(state);
+  if (empty === -1) return { ok: false, reason: 'full' };
+  state.gems -= GEM_GACHA_COST;
+
+  const total = GEM_GACHA_WEIGHTS.reduce((s, w) => s + w, 0);
+  let r = Math.random() * total;
+  let offset = 0;
+  for (let i = 0; i < GEM_GACHA_WEIGHTS.length; i++) {
+    r -= GEM_GACHA_WEIGHTS[i];
+    if (r <= 0) { offset = i; break; }
+  }
+  const tier = Math.min(WEAPONS.length, getBaseTier(state) + offset);
+  const opt = rollWeaponOption();
+  const isNew = !state.discoveredTiers.includes(tier);
+  state.board[empty] = { type: 'weapon', tier, opt };
+  if (isNew) state.discoveredTiers.push(tier);
+  return { ok: true, slot: empty, tier, opt, offset, isNew };
+}
+
 export function moveOrMergeCell(state, fromIdx, toIdx) {
   if (fromIdx === toIdx || fromIdx < 0 || toIdx < 0 || fromIdx >= BOARD_SIZE || toIdx >= BOARD_SIZE) {
     return { action: 'none' };
@@ -247,14 +382,27 @@ export function moveOrMergeCell(state, fromIdx, toIdx) {
   const dst = state.board[toIdx];
   if (!src) return { action: 'none' };
 
-  // Merge Weapons
+  // Merge Weapons (result keeps target's option, pools absorbed power)
   if (src.type === 'weapon' && dst && dst.type === 'weapon' && src.tier === dst.tier && src.tier < WEAPONS.length) {
     const newTier = src.tier + 1;
-    state.board[toIdx] = { type: 'weapon', tier: newTier };
+    const merged = { type: 'weapon', tier: newTier };
+    const opt = dst.opt || src.opt;
+    if (opt) merged.opt = opt;
+    const power = (dst.power || 0) + (src.power || 0);
+    if (power) merged.power = power;
+    state.board[toIdx] = merged;
     state.board[fromIdx] = null;
     const isNew = !state.discoveredTiers.includes(newTier);
     if (isNew) state.discoveredTiers.push(newTier);
     return { action: 'merge_weapon', slot: toIdx, tier: newTier, isNew };
+  }
+
+  // Absorb: lower-tier weapon dropped onto a higher-tier weapon
+  if (src.type === 'weapon' && dst && dst.type === 'weapon' && src.tier < dst.tier) {
+    const gain = src.tier + (src.power || 0);
+    state.board[toIdx] = { ...dst, power: (dst.power || 0) + gain };
+    state.board[fromIdx] = null;
+    return { action: 'absorb', slot: toIdx, gain, power: state.board[toIdx].power };
   }
 
   // Merge Chips

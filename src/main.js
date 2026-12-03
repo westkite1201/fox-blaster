@@ -7,13 +7,18 @@ import {
   FOXES,
   GOLD_UPGRADES,
   PRESTIGE_UPGRADES,
+  SLOT_SYMBOLS,
   WEAPONS,
+  WEAPON_OPTIONS,
   calcPrestigeOrbs,
   formatNum,
   getBiomeForStage,
-  getChipSummonCost,
+  getSlotSpinCost,
   getUpgradeCost,
-  getWeaponSummonCost,
+  GEM_GACHA_COST,
+  gradeOf,
+  gradeColor,
+  RUN_SKILLS,
 } from './data.js';
 import { BattleEngine } from './game.js';
 import { getAssetURL, preloadAllAssets } from './sprites.js';
@@ -23,19 +28,27 @@ import {
   buyPrestigeUpgrade,
   computeBoardSynergies,
   createInitialState,
+  gachaGun,
+  getBaseTier,
   loadState,
   moveOrMergeCell,
   performPrestige,
   saveState,
   sellCell,
-  summonChip,
-  summonWeapon,
+  spinSlot,
   tryAutoMergeOnce,
 } from './state.js';
 
 function getWeaponIconURL(tier) {
   const w = WEAPONS[Math.min(WEAPONS.length - 1, tier - 1)];
   return getAssetURL(w.spriteKey);
+}
+
+function getSymbolIconURL(sym) {
+  if (sym === 'gun') return getWeaponIconURL(getBaseTier(state));
+  if (sym === 'coin') return getAssetURL('slot_coin');
+  if (sym === 'star') return getAssetURL('slot_star');
+  return getAssetURL(CHIPS[sym].spriteKey);
 }
 
 function getChipIconURL(chipId) {
@@ -50,23 +63,44 @@ function getFoxIconURL(fox) {
 const { state, offlineReward } = loadState();
 
 // DOM Elements
+const appEl = document.getElementById('app');
 const canvas = document.getElementById('battle-canvas');
 const hudGold = document.getElementById('hud-gold');
 const hudOrbs = document.getElementById('hud-orbs');
 const hudStage = document.getElementById('hud-stage');
 const hudDps = document.getElementById('hud-dps');
 const btnRetryBoss = document.getElementById('btn-retry-boss');
+const btnHome = document.getElementById('btn-home');
+const btnPlay = document.getElementById('btn-play');
+const playSubEl = document.getElementById('play-sub');
 const btnMute = document.getElementById('btn-mute');
 const toastLayer = document.getElementById('toast-layer');
+const globalToastLayer = document.getElementById('global-toast-layer');
+const waveProgressEls = Array.from(document.querySelectorAll('#wave-progress .wp-step'));
+
+const lobbyStageNameEl = document.getElementById('lobby-stage-name');
+const lobbySquadStageEl = document.getElementById('lobby-squad-stage');
+const lobbyMaxStageEl = document.getElementById('lobby-max-stage');
+const lobbyDpsEl = document.getElementById('lobby-dps');
+const lobbyCodexEl = document.getElementById('lobby-codex');
+const codexGridEl = document.getElementById('codex-grid');
+const codexBonusTextEl = document.getElementById('codex-bonus-text');
+const btnLobbyGacha = document.getElementById('btn-lobby-gacha');
+const costLobbyGachaEl = document.getElementById('cost-lobby-gacha');
+let inLobby = true;
 
 const mergeGridEl = document.getElementById('merge-grid');
 const synergySvg = document.getElementById('synergy-svg');
 const boardHint = document.getElementById('board-hint');
 const btnAutoMerge = document.getElementById('btn-automerge');
-const btnSummonWeapon = document.getElementById('btn-summon-weapon');
-const btnSummonChip = document.getElementById('btn-summon-chip');
-const costWeaponEl = document.getElementById('cost-weapon');
-const costChipEl = document.getElementById('cost-chip');
+const btnSpin = document.getElementById('btn-spin');
+const costSpinEl = document.getElementById('cost-spin');
+const hudGems = document.getElementById('hud-gems');
+const btnGacha = document.getElementById('btn-gacha');
+const costGachaEl = document.getElementById('cost-gacha');
+const slotResultEl = document.getElementById('slot-result');
+const reelEls = Array.from(document.querySelectorAll('#slot-grid .reel'));
+let spinning = false;
 const trashZone = document.getElementById('trash-zone');
 const dragGhost = document.getElementById('drag-ghost');
 
@@ -81,28 +115,113 @@ const offlineModal = document.getElementById('offline-modal');
 const offlineMsg = document.getElementById('offline-msg');
 const btnOfflineOk = document.getElementById('btn-offline-ok');
 
+const levelupModal = document.getElementById('levelup-modal');
+const levelupTitle = document.getElementById('levelup-title');
+const skillChoicesEl = document.getElementById('skill-choices');
+const resultModal = document.getElementById('result-modal');
+const resultTitle = document.getElementById('result-title');
+const resultSub = document.getElementById('result-sub');
+const resultStatsEl = document.getElementById('result-stats');
+const btnResultNext = document.getElementById('btn-result-next');
+const btnResultLobby = document.getElementById('btn-result-lobby');
+let runPaused = false;
+
 function showToast(msg) {
+  const layer = inLobby ? globalToastLayer : toastLayer;
   const el = document.createElement('div');
   el.className = 'toast';
   el.textContent = msg;
-  toastLayer.appendChild(el);
-  if (toastLayer.children.length > 3) toastLayer.firstChild.remove();
+  layer.appendChild(el);
+  if (layer.children.length > 3) layer.firstChild.remove();
   setTimeout(() => el.remove(), 2400);
 }
 
+function showLevelUpModal(level) {
+  runPaused = true;
+  levelupTitle.textContent = `⬆️ LEVEL UP! Lv.${level}`;
+  const pool = [...RUN_SKILLS];
+  const picks = [];
+  while (picks.length < 3 && pool.length > 0) {
+    const idx = Math.floor(Math.random() * pool.length);
+    picks.push(pool.splice(idx, 1)[0]);
+  }
+  skillChoicesEl.innerHTML = '';
+  for (const sk of picks) {
+    const btn = document.createElement('button');
+    btn.className = 'skill-card';
+    btn.style.borderColor = sk.color;
+    btn.innerHTML = `
+      <span class="skill-icon">${sk.icon}</span>
+      <span class="skill-name" style="color:${sk.color}">${sk.name}</span>
+      <span class="skill-desc">${sk.desc}</span>
+    `;
+    btn.addEventListener('click', () => {
+      sfx.unlock();
+      sfx.merge(5);
+      engine.applyRunSkill(sk.id);
+      levelupModal.classList.add('hidden');
+      runPaused = false;
+      showToast(`${sk.icon} ${sk.name} 적용!`);
+      saveState(state);
+    });
+    skillChoicesEl.appendChild(btn);
+  }
+  levelupModal.classList.remove('hidden');
+}
+
+function showResultModal(res) {
+  runPaused = true;
+  const biome = getBiomeForStage(res.stage);
+  if (res.victory) {
+    resultTitle.textContent = `🎉 STAGE ${res.stage} CLEAR!`;
+    resultTitle.style.color = '#7ed957';
+    resultSub.textContent = `${biome.name} 보스를 격파했습니다!`;
+    btnResultNext.querySelector('.btn-title').textContent = `▶ STAGE ${state.stage} 출격`;
+  } else {
+    resultTitle.textContent = res.reason === 'timeout' ? '⏱️ TIME OVER' : '💀 DEFEAT';
+    resultTitle.style.color = '#ff5e7e';
+    resultSub.textContent =
+      res.reason === 'timeout'
+        ? '보스 제한 시간이 초과되었습니다. 로비에서 강화 후 재도전하세요!'
+        : '여우 특공대가 쓰러졌습니다. 로비에서 강화 후 재도전하세요!';
+    btnResultNext.querySelector('.btn-title').textContent = `🔄 STAGE ${state.stage} 재도전`;
+  }
+  const totalGold = res.runGold + res.bonusGold;
+  const totalGems = res.runGems + res.bonusGems;
+  resultStatsEl.innerHTML = `
+    <div class="res-row"><span>처치 수</span><b>${res.runKills}</b></div>
+    <div class="res-row"><span>도달 레벨</span><b>Lv.${res.runLevel}</b></div>
+    <div class="res-row"><span>획득 골드</span><b style="color:#ffd84a">+${formatNum(totalGold)} G${res.bonusGold ? ` (보너스 +${formatNum(res.bonusGold)})` : ''}</b></div>
+    <div class="res-row"><span>획득 다이아</span><b style="color:#7ef0ff">+${totalGems} 💎${res.bonusGems ? ` (보너스 +${res.bonusGems})` : ''}</b></div>
+  `;
+  resultModal.classList.remove('hidden');
+  renderSquadTab();
+  renderPrestigeTab();
+  renderArmoryTab();
+  saveState(state);
+}
+
+btnResultNext.addEventListener('click', () => {
+  sfx.unlock();
+  sfx.merge(4);
+  resultModal.classList.add('hidden');
+  runPaused = false;
+  engine.startRun();
+  updateHudAndButtons();
+});
+
+btnResultLobby.addEventListener('click', () => {
+  sfx.unlock();
+  sfx.click();
+  resultModal.classList.add('hidden');
+  runPaused = false;
+  setScreen('lobby');
+});
+
 const engine = new BattleEngine(canvas, state, {
   onHudChange: () => updateHudAndButtons(),
-  onWaveClear: (newStage) => {
-    const biome = getBiomeForStage(newStage);
-    showToast(`🎉 스테이지 ${newStage} 돌파! (${biome.name})`);
-    renderSquadTab();
-    renderPrestigeTab();
-    saveState(state);
-  },
-  onBossFail: () => {
-    showToast('⏱️ 보스 시간 초과! 화력을 키워 [👑 보스도전]을 눌러주세요!');
-    updateHudAndButtons();
-  },
+  onLevelUp: (lv) => showLevelUpModal(lv),
+  onRunEnd: (res) => showResultModal(res),
   onToast: (msg) => showToast(msg),
 });
 
@@ -124,16 +243,28 @@ function updateHudAndButtons() {
   hudStage.textContent = `${state.stage}-${waveText} ${biome.name}`;
   hudDps.textContent = `DPS ${formatNum(currentSynergies.totalDps)}`;
 
-  btnRetryBoss.classList.toggle('hidden', !state.farmingBossLock);
+  btnRetryBoss.classList.toggle('hidden', inLobby || !state.farmingBossLock);
+  btnHome.classList.toggle('hidden', inLobby);
 
-  const wCost = getWeaponSummonCost(state.weaponSummons);
-  const cCost = getChipSummonCost(state.chipSummons);
+  const sCost = getSlotSpinCost(state.weaponSummons);
   const hasSpace = state.board.some((c) => c === null);
 
-  costWeaponEl.textContent = `${formatNum(wCost)} G`;
-  costChipEl.textContent = `${formatNum(cCost)} G`;
-  btnSummonWeapon.disabled = state.gold < wCost || !hasSpace;
-  btnSummonChip.disabled = state.gold < cCost || !hasSpace;
+  costSpinEl.textContent = hasSpace ? `${formatNum(sCost)} G` : '보드 가득';
+  btnSpin.disabled = spinning || state.gold < sCost || !hasSpace;
+  hudGems.textContent = formatNum(state.gems || 0);
+  const gachaText = hasSpace ? `💎${GEM_GACHA_COST}` : '보드 가득';
+  const gachaDisabled = spinning || (state.gems || 0) < GEM_GACHA_COST || !hasSpace;
+  costGachaEl.textContent = gachaText;
+  btnGacha.disabled = gachaDisabled;
+  costLobbyGachaEl.textContent = gachaText;
+  btnLobbyGacha.disabled = gachaDisabled;
+
+  // Wave progress indicator on battlefield
+  waveProgressEls.forEach((el, idx) => {
+    const step = idx + 1;
+    el.classList.toggle('done', !state.farmingBossLock && step < state.wave);
+    el.classList.toggle('cur', !state.farmingBossLock && step === state.wave);
+  });
 
   const autoUnlocked = (state.prestigeUpgrades.autoMerge || 0) > 0;
   btnAutoMerge.classList.toggle('hidden', !autoUnlocked);
@@ -143,7 +274,33 @@ function updateHudAndButtons() {
   }
 
   updateBuyButtonStates();
+  updateQuickBar();
+  if (inLobby) renderLobbyHero();
 }
+
+// 총잡이 고양이-style POWER / SPEED / MONEY quick upgrades on the battlefield
+function updateQuickBar() {
+  for (const btn of document.querySelectorAll('.quick-btn')) {
+    const upg = GOLD_UPGRADES.find((u) => u.id === btn.dataset.quick);
+    const lv = state.goldUpgrades[upg.id] || 0;
+    const maxed = lv >= upg.maxLevel;
+    const cost = getUpgradeCost(upg, lv);
+    btn.querySelector('.q-lv').textContent = `Lv.${lv}`;
+    btn.querySelector('.q-cost').textContent = maxed ? 'MAX' : formatNum(cost);
+    btn.disabled = maxed || state.gold < cost;
+  }
+}
+document.querySelectorAll('.quick-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    sfx.unlock();
+    if (buyGoldUpgrade(state, btn.dataset.quick)) {
+      sfx.summon();
+      refreshSynergies();
+      renderSquadTab();
+      saveState(state);
+    }
+  });
+});
 
 // Build 12 board cells
 const cellEls = [];
@@ -170,8 +327,8 @@ function renderBoard(popSlot = -1) {
 
       const tierBadge = document.createElement('span');
       tierBadge.className = 'cell-tier';
-      tierBadge.style.color = w.badgeColor;
-      tierBadge.textContent = `T${item.tier}`;
+      tierBadge.style.color = gradeColor(item.tier);
+      tierBadge.textContent = gradeOf(item.tier);
       el.appendChild(tierBadge);
 
       if (spec && spec.activeChips.length > 0) {
@@ -196,6 +353,26 @@ function renderBoard(popSlot = -1) {
       label.className = 'cell-label';
       label.textContent = spec && spec.shots > 1 ? `${w.short} ×${spec.shots}` : w.short;
       el.appendChild(label);
+
+      if (item.opt || item.power) {
+        const row = document.createElement('div');
+        row.className = 'cell-tags';
+        if (item.opt && WEAPON_OPTIONS[item.opt.kind]) {
+          const od = WEAPON_OPTIONS[item.opt.kind];
+          const tag = document.createElement('span');
+          tag.className = 'cell-opt';
+          tag.style.background = od.color;
+          tag.textContent = `${od.tag}${od.fmt(item.opt.val)}`;
+          row.appendChild(tag);
+        }
+        if (item.power) {
+          const pw = document.createElement('span');
+          pw.className = 'cell-power';
+          pw.textContent = `★${item.power}`;
+          row.appendChild(pw);
+        }
+        el.appendChild(row);
+      }
     } else if (item && item.type === 'chip') {
       const c = CHIPS[item.chipId];
       el.classList.add('has-chip');
@@ -270,13 +447,23 @@ function canMergeItems(a, b) {
   return false;
 }
 
+function canAbsorb(a, b) {
+  return !!(a && b && a.type === 'weapon' && b.type === 'weapon' && a.tier < b.tier);
+}
+
 function describeCell(idx) {
   const item = state.board[idx];
   if (!item) return '같은 무기·칩을 합치고, 칩을 무기 상하좌우에 붙여보세요!';
   if (item.type === 'weapon') {
     const spec = currentSynergies.weaponSpecs.get(idx);
     const w = WEAPONS[item.tier - 1];
-    return `T${item.tier} ${w.name} | 탄수 ${spec.shots}발 · 초당 ${spec.fireRate.toFixed(1)}회 · DPS ${formatNum(spec.dps)}`;
+    let extra = '';
+    if (item.opt && WEAPON_OPTIONS[item.opt.kind]) {
+      const od = WEAPON_OPTIONS[item.opt.kind];
+      extra += ` · 옵션 ${od.name}${od.fmt(item.opt.val)}`;
+    }
+    if (item.power) extra += ` · 흡수★${item.power}`;
+    return `[${gradeOf(item.tier)}] ${w.name} | ${spec.shots}발 · ${spec.fireRate.toFixed(1)}/s · DPS ${formatNum(spec.dps)}${extra}`;
   }
   const c = CHIPS[item.chipId];
   return `${c.name} Lv.${item.level} — ${c.desc(item.level)} (상하좌우 적용)`;
@@ -288,16 +475,16 @@ mergeGridEl.addEventListener('pointerdown', (e) => {
   if (!cellEl) return;
   const idx = Number(cellEl.dataset.idx);
   const item = state.board[idx];
-  if (!item) return;
+  if (!item || spinning) return;
 
   boardHint.textContent = describeCell(idx);
   dragState = { fromIdx: idx, item };
   cellEl.classList.add('dragging');
 
   for (let i = 0; i < BOARD_SIZE; i++) {
-    if (i !== idx && canMergeItems(item, state.board[i])) {
-      cellEls[i].classList.add('drop-merge');
-    }
+    if (i === idx) continue;
+    if (canMergeItems(item, state.board[i])) cellEls[i].classList.add('drop-merge');
+    else if (canAbsorb(item, state.board[i])) cellEls[i].classList.add('drop-absorb');
   }
 
   dragGhost.innerHTML = '';
@@ -327,7 +514,7 @@ window.addEventListener('pointerup', (e) => {
 
   dragGhost.classList.add('hidden');
   trashZone.classList.remove('hover');
-  for (const el of cellEls) el.classList.remove('dragging', 'drop-merge');
+  for (const el of cellEls) el.classList.remove('dragging', 'drop-merge', 'drop-absorb');
 
   const tr = trashZone.getBoundingClientRect();
   if (e.clientX >= tr.left && e.clientX <= tr.right && e.clientY >= tr.top && e.clientY <= tr.bottom) {
@@ -352,7 +539,7 @@ window.addEventListener('pointerup', (e) => {
   if (res.action === 'merge_weapon') {
     sfx.merge(res.tier);
     const w = WEAPONS[res.tier - 1];
-    if (res.isNew) showToast(`✨ NEW 무기 해금! T${res.tier} ${w.name}!`);
+    if (res.isNew) showToast(`✨ NEW 무기 해금! [${gradeOf(res.tier)}] ${w.name}!`);
     boardHint.textContent = describeCell(res.slot);
     refreshSynergies(res.slot);
     saveState(state);
@@ -360,6 +547,12 @@ window.addEventListener('pointerup', (e) => {
     sfx.merge(res.level + 3);
     const c = CHIPS[res.chipId];
     showToast(`⚡ ${c.name} Lv.${res.level} 업그레이드!`);
+    boardHint.textContent = describeCell(res.slot);
+    refreshSynergies(res.slot);
+    saveState(state);
+  } else if (res.action === 'absorb') {
+    sfx.merge(4);
+    showToast(`🌀 흡수! 공격력 영구 +${Math.round(res.gain * 8)}% (★${res.power})`);
     boardHint.textContent = describeCell(res.slot);
     refreshSynergies(res.slot);
     saveState(state);
@@ -371,31 +564,178 @@ window.addEventListener('pointerup', (e) => {
   }
 });
 
-// Summons & Controls
-btnSummonWeapon.addEventListener('click', () => {
-  sfx.unlock();
-  const res = summonWeapon(state);
-  if (res.ok) {
-    sfx.summon();
-    refreshSynergies(res.slot);
-    saveState(state);
-  } else if (res.reason === 'full') {
-    showToast('📦 보드가 가득 찼어요! 같은 무기·칩을 합쳐보세요!');
+// ── Slot Machine (Slotbound-style) ───────────────────────────
+function setReel(i, sym) {
+  const el = reelEls[i];
+  el.dataset.sym = sym;
+  let img = el.firstChild;
+  if (!img) {
+    img = document.createElement('img');
+    img.draggable = false;
+    el.appendChild(img);
   }
+  img.className = sym === 'gun' ? 'reel-img gun' : 'reel-img';
+  img.src = getSymbolIconURL(sym);
+}
+
+function randomSymbol() {
+  return SLOT_SYMBOLS[Math.floor(Math.random() * SLOT_SYMBOLS.length)].id;
+}
+
+const IDLE_REELS = ['gun', 'coin', 'split', 'star', 'gun', 'star', 'haste', 'coin', 'gun'];
+IDLE_REELS.forEach((s, i) => setReel(i, s));
+
+function describeReward(rw) {
+  if (rw.kind === 'gold') return `+${formatNum(rw.amount)}G`;
+  if (rw.overflow) return '보드 가득→골드';
+  if (rw.kind === 'weapon') {
+    const od = rw.opt ? WEAPON_OPTIONS[rw.opt.kind] : null;
+    return `${gradeOf(rw.tier)} ${WEAPONS[rw.tier - 1].short}${od ? ` [${od.tag}${od.fmt(rw.opt.val)}]` : ''}`;
+  }
+  return `${CHIPS[rw.chipId].short} Lv.${rw.level}`;
+}
+
+function resolveSpin(res) {
+  res.grid.forEach((s, i) => setReel(i, s));
+  const winCells = new Set();
+  for (const l of res.lines) l.cells.forEach((c) => winCells.add(c));
+  if (res.jackpot) res.grid.forEach((s, i) => s === 'star' && winCells.add(i));
+  if (!res.lines.length && !res.jackpot) winCells.add(4);
+  reelEls.forEach((el, i) => {
+    el.classList.toggle('win', winCells.has(i));
+    el.classList.toggle('jackpot', res.jackpot && winCells.has(i));
+  });
+
+  const summary = res.rewards.map(describeReward).join(' · ');
+  if (res.jackpot) {
+    slotResultEl.innerHTML = `<b class="jp">★ JACKPOT ★</b> ${summary}`;
+    sfx.fever();
+    engine.feverCharge = 100;
+    engine.triggerFever();
+    engine.shake = Math.max(engine.shake, 10);
+    showToast(`🌈 프리즘 잭팟! ${summary} + 피버!`);
+  } else if (res.lines.length) {
+    slotResultEl.innerHTML = `<b>${res.lines.length}줄!</b> ${summary}`;
+    sfx.merge(3 + res.lines.length);
+    showToast(`🎰 ${res.lines.length}줄 히트! ${summary}`);
+  } else {
+    slotResultEl.textContent = `꽝 → 가운데 보상: ${summary}`;
+    sfx.summon();
+  }
+  if (res.goldGained) sfx.coin();
+
+  spinning = false;
+  btnSpin.classList.remove('spinning');
+  refreshSynergies(res.slots[0] ?? -1);
+  for (const s of res.slots.slice(1)) cellEls[s].classList.add('pop');
+  saveState(state);
+}
+
+btnSpin.addEventListener('click', () => {
+  sfx.unlock();
+  if (spinning) return;
+  const res = spinSlot(state);
+  if (!res.ok) {
+    if (res.reason === 'full') showToast('📦 보드가 가득 찼어요! 합치거나 흡수해서 자리를 비우세요!');
+    return;
+  }
+  spinning = true;
+  btnSpin.classList.add('spinning');
+  sfx.click();
+  updateHudAndButtons();
+  reelEls.forEach((el) => el.classList.remove('win', 'jackpot'));
+  slotResultEl.textContent = '두구두구...';
+
+  const stopAt = [420, 620, 820]; // per column
+  const start = performance.now();
+  const timer = setInterval(() => {
+    const t = performance.now() - start;
+    for (let i = 0; i < 9; i++) {
+      const col = i % 3;
+      if (t < stopAt[col]) {
+        setReel(i, randomSymbol());
+        reelEls[i].classList.add('rolling');
+      } else if (reelEls[i].classList.contains('rolling')) {
+        reelEls[i].classList.remove('rolling');
+        setReel(i, res.grid[i]);
+        if (i === col) sfx.click();
+      }
+    }
+    if (t >= stopAt[2]) {
+      clearInterval(timer);
+      resolveSpin(res);
+    }
+  }, 60);
 });
 
-btnSummonChip.addEventListener('click', () => {
+// 총잡이 고양이-style diamond gun draw (usable from both Battle & Lobby Armory)
+function runGemGacha() {
   sfx.unlock();
-  const res = summonChip(state);
-  if (res.ok) {
-    sfx.summon();
-    const c = CHIPS[res.chipId];
-    showToast(`⚡ ${c.name} 획득! 무기 상하좌우에 배치해보세요!`);
-    refreshSynergies(res.slot);
-    saveState(state);
-  } else if (res.reason === 'full') {
-    showToast('📦 보드가 가득 찼어요! 같은 무기·칩을 합쳐보세요!');
+  if (spinning) return;
+  const res = gachaGun(state);
+  if (!res.ok) {
+    if (res.reason === 'full') showToast('📦 보드가 가득 찼어요! 전투에서 합치거나 흡수해 자리를 비우세요!');
+    else showToast('💎 다이아가 부족해요! 다이아 나무를 부수거나 보스를 잡으세요!');
+    return;
   }
+  const g = gradeOf(res.tier);
+  const w = WEAPONS[res.tier - 1];
+  const od = WEAPON_OPTIONS[res.opt.kind];
+  const optText = od ? ` [${od.tag}${od.fmt(res.opt.val)}]` : '';
+  slotResultEl.innerHTML = `💎 <b style="color:${gradeColor(res.tier)}">${g}</b> ${w.short}${optText}`;
+  if (res.offset >= 3) {
+    sfx.fever();
+    engine.shake = Math.max(engine.shake, 8);
+    showToast(`🌟 대박! ${g}급 ${w.name} 획득!${optText}`);
+  } else if (res.offset >= 1) {
+    sfx.merge(3 + res.offset);
+    showToast(`💎 ${g}급 ${w.name} 획득!${optText}`);
+  } else {
+    sfx.summon();
+    if (inLobby) showToast(`💎 ${g}급 ${w.name} 획득!${optText}`);
+  }
+  refreshSynergies(res.slot);
+  renderArmoryTab();
+  saveState(state);
+}
+btnGacha.addEventListener('click', runGemGacha);
+btnLobbyGacha.addEventListener('click', runGemGacha);
+
+function setScreen(mode) {
+  inLobby = mode === 'lobby';
+  appEl.classList.toggle('in-lobby', inLobby);
+  if (inLobby) {
+    levelupModal.classList.add('hidden');
+    resultModal.classList.add('hidden');
+    runPaused = false;
+    renderLobbyHero();
+    renderSquadTab();
+    renderArmoryTab();
+    renderPrestigeTab();
+  } else {
+    engine.resize();
+    if (!engine.runActive) {
+      engine.startRun();
+    }
+    requestAnimationFrame(() => {
+      engine.resize();
+      renderBoard();
+      renderSynergyLines();
+    });
+  }
+  updateHudAndButtons();
+}
+
+btnPlay.addEventListener('click', () => {
+  sfx.unlock();
+  sfx.merge(4);
+  setScreen('battle');
+});
+
+btnHome.addEventListener('click', () => {
+  sfx.unlock();
+  sfx.click();
+  setScreen('lobby');
 });
 
 btnAutoMerge.addEventListener('click', () => {
@@ -418,18 +758,63 @@ btnMute.addEventListener('click', () => {
   btnMute.textContent = muted ? '🔇' : '🔊';
 });
 
-document.querySelectorAll('.tab-btn').forEach((btn) => {
+// Lobby Tabs (강화 / 부대 / 무기고 / 환생)
+document.querySelectorAll('.lobby-tabs .tab-btn').forEach((btn) => {
   btn.addEventListener('click', () => {
     sfx.unlock();
     sfx.click();
-    const tab = btn.dataset.tab;
-    document.querySelectorAll('.tab-btn').forEach((b) => b.classList.toggle('active', b === btn));
-    document.querySelectorAll('.tab-content').forEach((c) => c.classList.toggle('active', c.id === `tab-${tab}`));
-    if (tab === 'board') requestAnimationFrame(renderSynergyLines);
-    if (tab === 'squad') renderSquadTab();
+    const tab = btn.dataset.ltab;
+    document.querySelectorAll('.lobby-tabs .tab-btn').forEach((b) => b.classList.toggle('active', b === btn));
+    document.querySelectorAll('#lobby-panel .tab-content').forEach((c) => c.classList.toggle('active', c.id === `ltab-${tab}`));
+    if (tab === 'upgrade' || tab === 'squad') renderSquadTab();
+    if (tab === 'armory') renderArmoryTab();
     if (tab === 'prestige') renderPrestigeTab();
   });
 });
+
+function renderLobbyHero() {
+  const biome = getBiomeForStage(state.stage);
+  const waveText = state.farmingBossLock ? '파밍' : `${state.wave}/5`;
+  lobbyStageNameEl.textContent = `STAGE ${state.stage} · ${biome.name}`;
+  playSubEl.textContent = `${state.stage}-${waveText} ${biome.name}`;
+  lobbyMaxStageEl.textContent = `ST.${state.maxStage}`;
+  lobbyDpsEl.textContent = formatNum(currentSynergies.totalDps);
+  const discovered = state.discoveredTiers?.length || 1;
+  lobbyCodexEl.textContent = `${discovered}/${WEAPONS.length}`;
+
+  // Show unlocked foxes standing on the pixel grass
+  const key = state.unlockedFoxes.join(',');
+  if (lobbySquadStageEl.dataset.foxes !== key) {
+    lobbySquadStageEl.dataset.foxes = key;
+    lobbySquadStageEl.innerHTML = '';
+    for (const foxId of state.unlockedFoxes) {
+      const fox = FOXES.find((f) => f.id === foxId);
+      if (!fox) continue;
+      const wrap = document.createElement('div');
+      wrap.className = 'lobby-fox';
+      wrap.innerHTML = `<img src="${getFoxIconURL(fox)}" alt="${fox.name}" /><span>${fox.name}</span>`;
+      lobbySquadStageEl.appendChild(wrap);
+    }
+  }
+}
+
+function renderArmoryTab() {
+  const discovered = state.discoveredTiers || [1];
+  const bonusPct = Math.max(0, discovered.length - 1) * 10;
+  codexBonusTextEl.textContent = `무기 도감 ${discovered.length}/${WEAPONS.length} · 전체 공격력 +${bonusPct}%`;
+  codexGridEl.innerHTML = '';
+  for (const w of WEAPONS) {
+    const owned = discovered.includes(w.tier);
+    const card = document.createElement('div');
+    card.className = `codex-card ${owned ? 'unlocked' : 'locked'}`;
+    card.innerHTML = `
+      <span class="codex-grade" style="color:${gradeColor(w.tier)}">${gradeOf(w.tier)}</span>
+      <img class="codex-img" src="${getWeaponIconURL(w.tier)}" alt="${owned ? w.name : '???'}" />
+      <span class="codex-name">${owned ? w.short : '???'}</span>
+    `;
+    codexGridEl.appendChild(card);
+  }
+}
 
 // Squad Tab
 function renderSquadTab() {
@@ -575,9 +960,10 @@ btnPrestige.addEventListener('click', () => {
   if (gain > 0) {
     sfx.fever();
     showToast(`환생 완료! 메달 +${formatNum(gain)} 획득!`);
-    engine.spawnWave();
+    engine.runActive = false;
     refreshSynergies();
     renderSquadTab();
+    renderArmoryTab();
     renderPrestigeTab();
     saveState(state);
   }
@@ -587,9 +973,10 @@ btnHardReset.addEventListener('click', () => {
   if (!confirm('정말 세이브 데이터를 처음부터 초기화할까요?')) return;
   localStorage.removeItem('fox_blaster_save_v1');
   Object.assign(state, createInitialState());
-  engine.spawnWave();
+  engine.runActive = false;
   refreshSynergies();
   renderSquadTab();
+  renderArmoryTab();
   renderPrestigeTab();
   showToast('🔄 초기화 완료!');
 });
@@ -622,25 +1009,29 @@ setInterval(() => {
 setInterval(() => saveState(state), 6000);
 
 window.addEventListener('resize', () => {
-  engine.resize();
-  renderSynergyLines();
+  if (!inLobby) {
+    engine.resize();
+    renderSynergyLines();
+  }
 });
 
 // Boot after preloading high-craft pixel art assets
 preloadAllAssets().then(() => {
-  engine.resize();
   renderBoard();
   renderSquadTab();
+  renderArmoryTab();
   renderPrestigeTab();
+  renderLobbyHero();
   updateHudAndButtons();
-  engine.spawnWave();
 
   let lastTime = null;
   function loop(now) {
     const dt = lastTime === null ? 0.016 : Math.max(0, Math.min(0.05, (now - lastTime) / 1000));
     lastTime = now;
-    engine.update(dt);
-    engine.render();
+    if (!inLobby) {
+      if (!runPaused) engine.update(dt);
+      engine.render();
+    }
     requestAnimationFrame(loop);
   }
   requestAnimationFrame(loop);

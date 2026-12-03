@@ -19,12 +19,17 @@ const ASSET_MANIFEST = {
   chip_foxfire: './assets/chip_foxfire.png',
   chip_chain: './assets/chip_chain.png',
   chip_haste: './assets/chip_haste.png',
+  slot_coin: './assets/slot_coin.png',
+  slot_star: './assets/slot_star.png',
   obs_zombie: './assets/obs_zombie.png',
   obs_slime: './assets/obs_slime.png',
   obs_skeleton: './assets/obs_skeleton.png',
   obs_imp: './assets/obs_imp.png',
   obs_chest: './assets/obs_chest.png',
   obs_king: './assets/obs_king.png',
+  obs_tree: './assets/obs_tree.png',
+  obs_rock: './assets/obs_rock.png',
+  obs_gemtree: './assets/obs_gemtree.png',
 };
 
 const images = new Map();
