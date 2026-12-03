@@ -11,6 +11,31 @@ import {
 } from './data.js';
 import { getAsset, getObstacleAsset } from './sprites.js';
 
+const OUTLINE = '#1e1828';
+
+// Pixel pipeline: the world is rendered into a low-res buffer (1 art px = PX css px)
+// and upscaled with nearest-neighbour, so every shape and sprite comes out as crisp dots.
+const PX = 2;
+const FONT = '"Galmuri11", "DungGeunMo", monospace';
+const snap = (v) => Math.round(v / PX) * PX;
+
+// Top-down pixel field palettes per biome
+const FIELD_PALETTES = {
+  forest: { ground: '#78b45a', patch: '#86c266', tuft: '#5c9a46', flower: '#f4e27a', cliff: '#8a6a48', tree: '#3d7a3a', treeLight: '#58a04c' },
+  snow: { ground: '#e4eef4', patch: '#f4f9fc', tuft: '#b4c8d6', flower: '#9fd0f0', cliff: '#8aa0b4', tree: '#4f7f6a', treeLight: '#eef6fa' },
+  shrine: { ground: '#8c6c8a', patch: '#9a7a98', tuft: '#6e5270', flower: '#ff8fa8', cliff: '#4e3858', tree: '#b4485e', treeLight: '#de7086' },
+};
+
+// Debris colours per monster kind
+const DEBRIS = {
+  zombie: ['#6aa84f', '#8fcf6a', '#4a6a3a'],
+  slime: ['#a77bd8', '#c9a6f0', '#7b52b0'],
+  skeleton: ['#f0e8d0', '#d8ccb0', '#a89c80'],
+  imp: ['#e0483c', '#ff7a5c', '#8a2a2a'],
+  king: ['#6aa84f', '#f6c445', '#7a4a8a'],
+  chest: ['#f6c445', '#fff2a8', '#8a5a2a'],
+};
+
 export class BattleEngine {
   constructor(canvas, stateRef, hooks) {
     this.canvas = canvas;
@@ -69,6 +94,16 @@ export class BattleEngine {
     this.canvas.height = Math.round(this.height * dpr);
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     this.ctx.imageSmoothingEnabled = false;
+
+    if (!this.low) {
+      this.low = document.createElement('canvas');
+      this.lctx = this.low.getContext('2d');
+    }
+    // Unified chunky pixel buffer (1 art pixel = PX CSS pixels)
+    this.low.width = Math.ceil(this.width / PX);
+    this.low.height = Math.ceil(this.height / PX);
+    this.lctx.setTransform(1 / PX, 0, 0, 1 / PX, 0, 0);
+    this.lctx.imageSmoothingEnabled = false;
   }
 
   setSynergies(synergies) {
@@ -125,9 +160,9 @@ export class BattleEngine {
     if (!this.synergies) return;
     const foxes = this._getActiveFoxes();
     const fox = foxes[Math.floor(Math.random() * foxes.length)];
-    const pos = this._foxScreenPos(fox);
-    const sx = pos.x + fox.weaponOffset.x + 18;
-    const sy = pos.y + fox.weaponOffset.y;
+    const muzzle = this._muzzlePos(fox);
+    const sx = muzzle.x;
+    const sy = muzzle.y;
     const baseDmg = Math.max(8, this.synergies.totalDps * 0.14);
     const angle = Math.atan2(target.y - target.h * 0.45 - sy, target.x - sx);
 
@@ -148,7 +183,7 @@ export class BattleEngine {
       chainCount: 0,
       foxfire: true,
       homing: false,
-      radius: 5.5,
+      radius: 3,
       life: 1.5,
     });
     this.foxRecoil.set(fox.id, 6);
@@ -162,22 +197,30 @@ export class BattleEngine {
     const isBoss = this.state.wave === 5 && !this.state.farmingBossLock;
     const baseHp = getStageHpBase(this.state.stage, this.state.wave);
     const baseGold = getStageGoldBase(this.state.stage, this.state.wave);
+    const W = this.width;
+    const H = this.height;
+    const sizeOf = (kind) => {
+      const spr = getObstacleAsset(kind);
+      return spr ? { w: spr.width * PX, h: spr.height * PX } : { w: 32, h: 36 };
+    };
 
     if (isBoss) {
       const b = biome.boss;
       this.bossTimer = this.bossMaxTimer;
       const hp = Math.floor(baseHp * b.hpMult);
+      const { w, h } = sizeOf(b.kind);
       this.obstacles.push({
         id: this.nextObsId++,
         kind: b.kind,
         name: b.name,
         isBoss: true,
         isTreasure: false,
-        x: this.width + 70,
-        targetX: this.width * 0.77,
-        y: this.height * 0.84,
-        w: 108,
-        h: 122,
+        x: W + 30,
+        targetX: W * 0.68,
+        y: H * 0.56,
+        speed: 24,
+        w,
+        h,
         hp,
         maxHp: hp,
         gold: Math.floor(baseGold * b.goldMult),
@@ -185,33 +228,57 @@ export class BattleEngine {
         wobble: 0,
         phase: Math.random() * 6,
       });
+      // a few minions tag along with the boss
+      const pool = biome.obstacles.filter((o) => !o.isTreasure);
+      for (let i = 0; i < 5; i++) {
+        const def = pool[i % pool.length];
+        const sz = sizeOf(def.kind);
+        const mhp = Math.floor(baseHp * def.hpMult * 0.5);
+        this.obstacles.push({
+          id: this.nextObsId++,
+          kind: def.kind,
+          name: def.name,
+          isBoss: false,
+          isTreasure: false,
+          x: W + 24 + Math.random() * 110,
+          targetX: W * (0.50 + Math.random() * 0.18),
+          y: H * (0.24 + i * 0.14),
+          speed: 28 + Math.random() * 16,
+          w: sz.w,
+          h: sz.h,
+          hp: mhp,
+          maxHp: mhp,
+          gold: Math.max(3, Math.floor(baseGold * def.goldMult * 0.15)),
+          flash: 0,
+          wobble: 0,
+          phase: Math.random() * 6,
+        });
+      }
     } else {
       this.bossTimer = 0;
-      const count = 3 + Math.min(2, Math.floor((this.state.stage + this.state.wave) / 3));
-      const lanes = [0.66, 0.78, 0.90, 0.72, 0.84];
+      // Survivor-style horde marching from right to left
+      const count = 9 + Math.min(12, this.state.stage * 2 + this.state.wave);
+      const hpScale = 5 / count;
+      const pool = biome.obstacles.filter((o) => !o.isTreasure);
       for (let i = 0; i < count; i++) {
         const isTreasureRoll = i === count - 1 && Math.random() < 0.3;
-        const pool = biome.obstacles.filter((o) => !o.isTreasure);
         const def = isTreasureRoll
           ? biome.obstacles.find((o) => o.isTreasure) || pool[0]
           : pool[Math.floor(Math.random() * pool.length)];
-
-        const laneY = this.height * lanes[i % lanes.length];
-        const colOffset = Math.floor(i / 2) * 46 + (i % 2) * 26;
-        const targetX = Math.min(this.width - 42, this.width * 0.63 + colOffset + (Math.random() * 12 - 6));
-        const hp = Math.floor(baseHp * def.hpMult * (0.9 + Math.random() * 0.22));
-        const sz = def.isTreasure ? 68 : 74;
+        const { w, h } = sizeOf(def.kind);
+        const hp = Math.floor(baseHp * def.hpMult * hpScale * (0.85 + Math.random() * 0.3) * (def.isTreasure ? 2.5 : 1));
         this.obstacles.push({
           id: this.nextObsId++,
           kind: def.kind,
           name: def.name,
           isBoss: false,
           isTreasure: !!def.isTreasure,
-          x: this.width + 55 + i * 36,
-          targetX,
-          y: laneY,
-          w: sz,
-          h: sz,
+          x: W + 18 + Math.random() * W * 0.38,
+          targetX: W * (0.44 + Math.random() * 0.38),
+          y: H * (0.24 + Math.random() * 0.60),
+          speed: def.isTreasure ? 20 : 28 + Math.random() * 24,
+          w,
+          h,
           hp,
           maxHp: hp,
           gold: Math.max(5, Math.floor((baseGold * def.goldMult) / count * 1.45)),
@@ -220,7 +287,6 @@ export class BattleEngine {
           phase: Math.random() * 6,
         });
       }
-      this.obstacles.sort((a, b) => a.y - b.y);
     }
   }
 
@@ -237,7 +303,7 @@ export class BattleEngine {
     this.feverTime = 8.0;
     this.shake = 7;
     sfx.fever();
-    this.hooks.onToast('🦊 여우불 피버 발동! 연사 2.2배 + 무지개 탄막 폭주!');
+    this.hooks.onToast('피버 발동! 연사 2.2배!');
     return true;
   }
 
@@ -291,9 +357,13 @@ export class BattleEngine {
     let anyInRange = false;
     for (const obs of this.obstacles) {
       if (obs.x > obs.targetX) {
-        obs.x = Math.max(obs.targetX, obs.x - 310 * dt);
+        const sp = obs.x > this.width - 18 ? 220 : obs.speed || 32;
+        obs.x = Math.max(obs.targetX, obs.x - sp * dt);
+        obs.moving = true;
+      } else {
+        obs.moving = false;
       }
-      if (obs.x < this.width + 12) anyInRange = true;
+      if (obs.x < this.width - 4) anyInRange = true;
       if (obs.flash > 0) obs.flash = Math.max(0, obs.flash - dt);
       if (obs.wobble > 0) obs.wobble = Math.max(0, obs.wobble - dt * 11);
     }
@@ -357,8 +427,9 @@ export class BattleEngine {
 
       const fox = foxes[idx % foxes.length];
       const fpos = this._foxScreenPos(fox);
-      const startX = fpos.x + fox.weaponOffset.x + 22;
-      const startY = fpos.y + fox.weaponOffset.y + ((idx % 3) - 1) * 3;
+      const muzzle = this._muzzlePos(fox);
+      const startX = muzzle.x;
+      const startY = muzzle.y + ((idx % 3) - 1) * 2;
 
       const aimX = target.x;
       const aimY = target.y - target.h * 0.46;
@@ -388,7 +459,7 @@ export class BattleEngine {
           chainCount: spec.chainCount,
           foxfire: spec.foxfire,
           homing: spec.homing,
-          radius: spec.tier >= 5 ? 6.5 : 4.5,
+          radius: spec.tier >= 5 ? 2.8 : 2.0,
           life: 1.8,
         });
       }
@@ -603,6 +674,7 @@ export class BattleEngine {
 
     this.shake = Math.max(this.shake, obs.isBoss ? 10 : 4.5);
     sfx.breakObs(obs.isBoss);
+    if (obs.isBoss) this.bossTimer = 0; // boss down: stop the clock, minions are just a bonus
 
     this.shockwaves.push({
       x: obs.x,
@@ -614,12 +686,8 @@ export class BattleEngine {
       maxLife: 0.3,
     });
 
-    const debrisColors = obs.isTreasure
-      ? ['#ffd166', '#fff8d6', '#c97a3a']
-      : obs.kind === 'crystal'
-      ? ['#5ef2ff', '#d6a4ff', '#ffffff', '#94d85b']
-      : ['#9c6644', '#8ce05a', '#ffe6a7', '#ff9e6d'];
-    const chunks = obs.isBoss ? 24 : 12;
+    const debrisColors = obs.isTreasure ? DEBRIS.chest : DEBRIS[obs.kind] || DEBRIS.zombie;
+    const chunks = obs.isBoss ? 18 : 6;
     for (let i = 0; i < chunks; i++) {
       this.particles.push({
         x: obs.x + (Math.random() - 0.5) * obs.w * 0.55,
@@ -628,7 +696,7 @@ export class BattleEngine {
         vx: (Math.random() - 0.5) * 175,
         vy: (Math.random() - 0.5) * 65,
         vz: 105 + Math.random() * 115,
-        size: obs.isBoss ? 7 : 5,
+        size: obs.isBoss ? 6 : 4,
         color: debrisColors[i % debrisColors.length],
         life: 0.68 + Math.random() * 0.22,
         maxLife: 0.88,
@@ -782,7 +850,8 @@ export class BattleEngine {
   }
 
   render() {
-    const ctx = this.ctx;
+    if (!this.low) this.resize();
+    const ctx = this.lctx;
     const W = this.width;
     const H = this.height;
     const biome = getBiomeForStage(this.state.stage);
@@ -792,63 +861,12 @@ export class BattleEngine {
       ctx.translate((Math.random() - 0.5) * this.shake * 2, (Math.random() - 0.5) * this.shake * 2);
     }
 
-    // 1. Lush Painted 2.5D Pixel Art Background (seamless mirrored scroll)
-    const bg = getAsset(biome.bgKey) || getAsset('bg_forest');
-    if (bg) {
-      const scale = Math.max(W / bg.width, H / bg.height);
-      const dw = Math.ceil(bg.width * scale);
-      const dh = Math.ceil(bg.height * scale);
-      const dy = Math.floor(H - dh); // anchor bottom path nicely
-      const span = dw * 2;
-      const offset = ((this.scrollX * 0.45) % span + span) % span;
+    // 1. Flat cartoon top-down field (procedural, scrolls downward while marching)
+    this._drawField(ctx, W, H, biome);
 
-      // Draw tiled normal + mirrored pair for seamless infinite scrolling
-      for (let tile = -1; tile <= 2; tile++) {
-        const tx = Math.floor(tile * dw - (offset % dw));
-        const tileIndex = Math.floor(offset / dw) + tile;
-        const flipped = ((tileIndex % 2) + 2) % 2 === 1;
-        ctx.save();
-        if (flipped) {
-          ctx.translate(tx + dw, dy);
-          ctx.scale(-1, 1);
-          ctx.drawImage(bg, 0, 0, dw, dh);
-        } else {
-          ctx.drawImage(bg, tx, dy, dw, dh);
-        }
-        ctx.restore();
-      }
-    } else {
-      const g = ctx.createLinearGradient(0, 0, 0, H);
-      g.addColorStop(0, '#88d4f7');
-      g.addColorStop(0.55, '#ffe8b5');
-      g.addColorStop(1, '#78be66');
-      ctx.fillStyle = g;
-      ctx.fillRect(0, 0, W, H);
-    }
-
-    // Biome atmospheric color wash
-    ctx.fillStyle = biome.tint;
-    ctx.fillRect(0, 0, W, H);
-
-    // Subtle HD-2D sunlight beams from top-right
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    const beamGrad = ctx.createLinearGradient(W * 0.85, 0, W * 0.35, H * 0.8);
-    beamGrad.addColorStop(0, 'rgba(255, 245, 190, 0.22)');
-    beamGrad.addColorStop(1, 'rgba(255, 245, 190, 0)');
-    ctx.fillStyle = beamGrad;
-    ctx.beginPath();
-    ctx.moveTo(W * 0.62, 0);
-    ctx.lineTo(W, 0);
-    ctx.lineTo(W * 0.68, H);
-    ctx.lineTo(W * 0.22, H);
-    ctx.closePath();
-    ctx.fill();
-    ctx.restore();
-
-    // Fever rainbow warmth overlay
+    // Fever tint
     if (this.feverTime > 0) {
-      ctx.fillStyle = `hsla(${(this.time * 240) % 360}, 95%, 62%, 0.16)`;
+      ctx.fillStyle = `hsla(${(this.time * 240) % 360}, 90%, 60%, 0.1)`;
       ctx.fillRect(0, 0, W, H);
     }
 
@@ -872,10 +890,8 @@ export class BattleEngine {
 
     // Ground shell casings
     for (const s of this.shells) {
-      ctx.fillStyle = 'rgba(30, 18, 12, 0.32)';
-      ctx.fillRect(Math.floor(s.x), Math.floor(s.y), 5, 2);
-      ctx.fillStyle = '#ffd166';
-      ctx.fillRect(Math.floor(s.x), Math.floor(s.y - s.z), 5, 3);
+      ctx.fillStyle = '#e0a93a';
+      ctx.fillRect(Math.floor(s.x), Math.floor(s.y - s.z), 3, 2);
     }
 
     for (const item of drawList) {
@@ -891,60 +907,40 @@ export class BattleEngine {
     ctx.globalCompositeOperation = 'lighter';
     for (const m of this.muzzles) {
       const a = m.life / m.maxLife;
+      // Pixel muzzle flash: chunky plus-shaped burst pointing forward
       ctx.globalAlpha = a;
+      const mx = snap(m.x);
+      const my = snap(m.y);
+      const L = a > 0.5 ? PX * 3 : PX * 2;
       ctx.fillStyle = m.color;
-      ctx.beginPath();
-      ctx.arc(m.x, m.y, 13 * a + 4, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.fillRect(mx - PX, my - L, PX * 2, L * 2);
+      ctx.fillRect(mx - PX, my - PX, L * 2 + PX, PX * 2);
       ctx.fillStyle = '#ffffff';
-      ctx.beginPath();
-      ctx.arc(m.x, m.y, 6 * a + 2, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.fillRect(mx - PX, my - PX, PX * 2, PX * 2);
     }
     ctx.restore();
 
-    // 4. Danmaku Bullets (2.5D shadow + glowing trail + crisp pixel core!)
+    // 4. Danmaku Bullets — glowing pixel pellets with a short dotted trail
     for (const b of this.bullets) {
-      // Soft ground shadow
-      ctx.fillStyle = 'rgba(32, 18, 12, 0.24)';
-      ctx.beginPath();
-      ctx.ellipse(b.x, b.y + 24, b.radius * 1.1, 3, 0, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Motion trail
-      ctx.strokeStyle = b.color;
-      ctx.lineWidth = b.radius * 1.45;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(b.x - b.vx * 0.032, b.y - b.vy * 0.032);
-      ctx.lineTo(b.x, b.y);
-      ctx.stroke();
-
-      // Additive glow aura
-      ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
+      const sz = (b.radius >= 2.5 ? 3 : 2) * PX;
+      const sp = Math.hypot(b.vx, b.vy) || 1;
+      const ux = b.vx / sp;
+      const uy = b.vy / sp;
       ctx.fillStyle = b.color;
-      ctx.globalAlpha = 0.65;
-      ctx.beginPath();
-      ctx.arc(b.x, b.y, b.radius * 1.6, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-
-      // Crisp dark outline + bright core
-      ctx.fillStyle = '#2d1810';
-      ctx.beginPath();
-      ctx.arc(b.x, b.y, b.radius + 1.2, 0, Math.PI * 2);
-      ctx.fill();
-
+      ctx.globalAlpha = 0.55;
+      ctx.fillRect(snap(b.x - ux * 7) - PX, snap(b.y - uy * 7) - PX, PX * 2, PX * 2);
+      ctx.globalAlpha = 0.28;
+      ctx.fillRect(snap(b.x - ux * 13) - PX / 2, snap(b.y - uy * 13) - PX / 2, PX, PX);
+      ctx.globalAlpha = 1;
+      const x = snap(b.x) - sz / 2;
+      const y = snap(b.y) - sz / 2;
+      ctx.fillStyle = OUTLINE;
+      ctx.fillRect(x - PX, y, sz + PX * 2, sz);
+      ctx.fillRect(x, y - PX, sz, sz + PX * 2);
       ctx.fillStyle = b.color;
-      ctx.beginPath();
-      ctx.arc(b.x, b.y, b.radius, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.fillStyle = b.glow;
-      ctx.beginPath();
-      ctx.arc(b.x - 1, b.y - 1, Math.max(2, b.radius * 0.55), 0, Math.PI * 2);
-      ctx.fill();
+      ctx.fillRect(x, y, sz, sz);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(x, y, PX, PX);
     }
 
     // 5. Shockwave rings
@@ -981,220 +977,365 @@ export class BattleEngine {
     // 7. 2.5D Voxel Debris & Sparks
     for (const p of this.particles) {
       const alpha = Math.max(0, p.life / p.maxLife);
+      // Square pixel debris with a dark rim
       ctx.globalAlpha = alpha;
-      ctx.fillStyle = 'rgba(30, 18, 12, 0.25)';
-      ctx.fillRect(Math.floor(p.x - p.size / 2), Math.floor(p.y), p.size, 2);
-      ctx.fillStyle = '#2d1810';
-      ctx.fillRect(Math.floor(p.x - p.size / 2 - 1), Math.floor(p.y - p.z - p.size - 1), p.size + 2, p.size + 2);
+      const ps = p.size >= 5 ? PX * 2 : PX;
+      const px0 = snap(p.x);
+      const py0 = snap(p.y - p.z - ps);
+      ctx.fillStyle = OUTLINE;
+      ctx.fillRect(px0 - PX, py0 - PX, ps + PX * 2, ps + PX * 2);
       ctx.fillStyle = p.color;
-      ctx.fillRect(Math.floor(p.x - p.size / 2), Math.floor(p.y - p.z - p.size), p.size, p.size);
+      ctx.fillRect(px0, py0, ps, ps);
     }
     ctx.globalAlpha = 1;
 
     // 8. Bouncing Shiny Gold Coins
     for (const c of this.coins) {
-      ctx.fillStyle = 'rgba(30, 18, 12, 0.28)';
-      ctx.beginPath();
-      ctx.ellipse(c.x, c.y + 1, 5, 2.2, 0, 0, Math.PI * 2);
-      ctx.fill();
-
-      const cy = Math.floor(c.y - c.z - 8);
-      ctx.fillStyle = '#3a2010';
-      ctx.beginPath();
-      ctx.arc(c.x, cy, 6.5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#ffd166';
-      ctx.beginPath();
-      ctx.arc(c.x, cy, 5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#fff9d9';
-      ctx.fillRect(Math.floor(c.x - 2), cy - 3, 2, 4);
+      // Pixel coin (5x5 art px) that flips between face and edge
+      const cx0 = snap(c.x);
+      const cy0 = snap(c.y - c.z - 10);
+      ctx.fillStyle = 'rgba(20, 16, 30, 0.28)';
+      ctx.fillRect(cx0 - PX * 2, snap(c.y), PX * 4, PX);
+      const edge = Math.floor(this.time * 10 + c.x) % 4 === 0;
+      const hw = edge ? 1 : 2;
+      ctx.fillStyle = OUTLINE;
+      ctx.fillRect(cx0 - PX * (hw + 1), cy0 - PX, PX * (hw * 2 + 2), PX * 7);
+      ctx.fillRect(cx0 - PX * hw, cy0 - PX * 2, PX * hw * 2, PX * 9);
+      ctx.fillStyle = '#ffcc3a';
+      ctx.fillRect(cx0 - PX * hw, cy0 - PX, PX * hw * 2, PX * 7);
+      ctx.fillStyle = '#fff4b0';
+      ctx.fillRect(cx0 - PX * hw, cy0, PX, PX * 3);
     }
 
-    // 9. Ambient HD-2D floating motes / petals / snow
-    for (const a of this.ambient) {
-      ctx.globalAlpha = 0.55 + Math.sin(this.time * 3 + a.phase) * 0.35;
-      ctx.fillStyle = biome.particleColor;
-      ctx.fillRect(Math.floor(a.x), Math.floor(a.y), a.size, a.size);
+    // 9. Ambient snow / petals (no glowing motes in the flat style)
+    if (biome.particleKind !== 'mote') {
+      for (const a of this.ambient) {
+        ctx.globalAlpha = 0.8;
+        ctx.fillStyle = biome.particleColor;
+        const as = a.size > 2 ? PX * 2 : PX;
+        ctx.fillRect(snap(a.x), snap(a.y), as, as);
+      }
+      ctx.globalAlpha = 1;
     }
-    ctx.globalAlpha = 1;
 
-    // 10. Crisp Outlined Floating Damage / Gold Numbers
-    ctx.textAlign = 'center';
+    ctx.restore();
+
+    // Blit the pixel world up to the screen canvas (nearest-neighbour)
+    const out = this.ctx;
+    out.save();
+    out.imageSmoothingEnabled = false;
+    out.drawImage(this.low, 0, 0, this.low.width * PX, this.low.height * PX);
+
+    // 10. Floating damage / gold numbers in a pixel font at full resolution
+    out.textAlign = 'center';
     for (const f of this.floats) {
       const p = 1 - f.life / f.maxLife;
       const popScale = p < 0.15 ? 0.7 + (p / 0.15) * 0.45 : 1.0;
-      ctx.save();
-      ctx.globalAlpha = Math.min(1, (f.life / f.maxLife) * 1.5);
-      ctx.translate(Math.floor(f.x), Math.floor(f.y));
-      ctx.scale(popScale, popScale);
-      ctx.font = `900 ${f.size}px "Jua", "Pretendard", sans-serif`;
-      ctx.lineWidth = 3.5;
-      ctx.strokeStyle = '#301912';
-      ctx.strokeText(f.text, 0, 0);
-      ctx.fillStyle = f.color;
-      ctx.fillText(f.text, 0, 0);
-      ctx.restore();
+      out.save();
+      out.globalAlpha = Math.min(1, (f.life / f.maxLife) * 1.5);
+      out.translate(Math.floor(f.x), Math.floor(f.y));
+      out.scale(popScale, popScale);
+      out.font = `bold ${f.size}px ${FONT}`;
+      out.lineWidth = 3;
+      out.lineJoin = 'round';
+      out.strokeStyle = OUTLINE;
+      out.strokeText(f.text, 0, 0);
+      out.fillStyle = f.color;
+      out.fillText(f.text, 0, 0);
+      out.restore();
     }
 
-    // 11. Subtle warm vignette for HD-2D depth
-    const vig = ctx.createRadialGradient(W / 2, H / 2, W * 0.35, W / 2, H / 2, W * 0.78);
-    vig.addColorStop(0, 'rgba(0,0,0,0)');
-    vig.addColorStop(1, 'rgba(35, 18, 10, 0.25)');
-    ctx.fillStyle = vig;
+    this._drawCanvasOverlays(out, W, H);
+    out.restore();
+  }
+
+  _foxDrawSize(fox) {
+    const spr = getAsset(fox.spriteKey);
+    return spr ? { dw: spr.width * PX, dh: spr.height * PX } : { dw: 52, dh: 52 };
+  }
+
+  // Side-view dot foxes face right: gun muzzle sits at the right edge, lower-mid height
+  _muzzlePos(fox) {
+    const pos = this._foxScreenPos(fox);
+    const { dw, dh } = this._foxDrawSize(fox);
+    return { x: pos.x + dw * 0.48, y: pos.y - dh * 0.30 };
+  }
+
+  _drawField(ctx, W, H, biome) {
+    // Chunky horizontal-scrolling pixel tilemap matched to PX=2 dot sprites
+    const pal = FIELD_PALETTES[biome.id] || FIELD_PALETTES.forest;
+    const pathCol = biome.id === 'snow' ? '#c8dce8' : biome.id === 'shrine' ? '#6c526e' : '#c4a672';
+    const pathEdge = biome.id === 'snow' ? '#a6c0d4' : biome.id === 'shrine' ? '#523c58' : '#a08050';
+    const rnd = (n) => {
+      const s = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+      return s - Math.floor(s);
+    };
+
+    // Base ground
+    ctx.fillStyle = pal.ground;
     ctx.fillRect(0, 0, W, H);
 
-    this._drawCanvasOverlays(ctx, W, H);
-    ctx.restore();
+    // Subtle pixel tile grid + horizontal dirt/stone battle lane
+    const T = 32; // 16 art pixels
+    const scroll = snap(this.scrollX);
+    const firstCol = Math.floor(scroll / T) - 1;
+    const cols = Math.ceil(W / T) + 3;
+    const laneTop = snap(H * 0.24);
+    const laneBot = snap(H * 0.80);
+
+    // Checkerboard grass patches
+    ctx.fillStyle = pal.patch;
+    for (let k = 0; k < cols; k++) {
+      const col = firstCol + k;
+      const x = col * T - scroll;
+      for (let row = 0; row * T < H; row++) {
+        if ((col + row) % 2 === 0) {
+          ctx.fillRect(x, row * T, T, T);
+        }
+      }
+    }
+
+    // Horizontal battle path in the middle with organic stepped pixel edges
+    ctx.fillStyle = pathCol;
+    ctx.fillRect(0, laneTop, W, laneBot - laneTop);
+    ctx.fillStyle = pathEdge;
+    ctx.fillRect(0, laneTop, W, PX * 2);
+    ctx.fillRect(0, laneBot - PX * 2, W, PX * 2);
+    for (let k = 0; k < cols; k++) {
+      const col = firstCol + k;
+      const x = col * T - scroll;
+      if (rnd(col * 41) > 0.45) {
+        ctx.fillStyle = pal.ground;
+        ctx.fillRect(x + PX * 2, laneTop, PX * 6, PX * 2);
+      }
+      if (rnd(col * 43) > 0.45) {
+        ctx.fillStyle = pal.ground;
+        ctx.fillRect(x + PX * 6, laneBot - PX * 2, PX * 6, PX * 2);
+      }
+    }
+
+    // Scrolling pixel details: pebbles on path, grass tufts & flowers on verges
+    for (let k = 0; k < cols; k++) {
+      const col = firstCol + k;
+      const x = col * T - scroll;
+      // Path pebbles & cracks
+      ctx.fillStyle = pathEdge;
+      for (let i = 0; i < 3; i++) {
+        const px = snap(x + rnd(col * 19 + i) * (T - PX * 3));
+        const py = snap(laneTop + PX * 4 + rnd(col * 37 + i * 7) * (laneBot - laneTop - PX * 8));
+        ctx.fillRect(px, py, PX * (i === 0 ? 3 : 2), PX);
+      }
+      // Grass tufts & flowers
+      for (let i = 0; i < 2; i++) {
+        const gx = snap(x + rnd(col * 31 + i) * (T - PX * 4));
+        const gy = i === 0 ? snap(laneTop - PX * 4 - rnd(col * 11) * (laneTop * 0.35)) : snap(laneBot + PX * 3 + rnd(col * 17) * (H - laneBot - PX * 12));
+        ctx.fillStyle = pal.tuft;
+        ctx.fillRect(gx, gy, PX, PX * 2);
+        ctx.fillRect(gx + PX * 2, gy + PX, PX, PX);
+        if (rnd(col * 53 + i) > 0.6) {
+          ctx.fillStyle = pal.flower;
+          ctx.fillRect(gx + PX, gy - PX, PX * 2, PX * 2);
+        }
+      }
+    }
+
+    // Varied pixel props along top & bottom edges (pine trees, round bushes, rocks)
+    const drawProp = (tx, ty, kind) => {
+      tx = snap(tx);
+      ty = snap(ty);
+      if (kind === 0) {
+        // Tall layered pixel pine tree
+        ctx.fillStyle = 'rgba(20, 16, 30, 0.25)';
+        ctx.fillRect(tx - PX * 6, ty + PX * 4, PX * 12, PX * 2);
+        ctx.fillStyle = OUTLINE;
+        ctx.fillRect(tx - PX * 2, ty + PX * 1, PX * 4, PX * 4);
+        ctx.fillStyle = pal.cliff;
+        ctx.fillRect(tx - PX, ty + PX * 1, PX * 2, PX * 3);
+        ctx.fillStyle = OUTLINE;
+        ctx.fillRect(tx - PX * 7, ty - PX * 3, PX * 14, PX * 5);
+        ctx.fillRect(tx - PX * 5, ty - PX * 7, PX * 10, PX * 5);
+        ctx.fillRect(tx - PX * 3, ty - PX * 10, PX * 6, PX * 4);
+        ctx.fillStyle = pal.tree;
+        ctx.fillRect(tx - PX * 6, ty - PX * 2, PX * 12, PX * 3);
+        ctx.fillRect(tx - PX * 4, ty - PX * 6, PX * 8, PX * 4);
+        ctx.fillRect(tx - PX * 2, ty - PX * 9, PX * 4, PX * 3);
+        ctx.fillStyle = pal.treeLight;
+        ctx.fillRect(tx - PX * 4, ty - PX * 2, PX * 4, PX);
+        ctx.fillRect(tx - PX * 3, ty - PX * 6, PX * 4, PX * 2);
+        ctx.fillRect(tx - PX, ty - PX * 8, PX * 2, PX * 2);
+      } else if (kind === 1) {
+        // Round pixel bush
+        ctx.fillStyle = 'rgba(20, 16, 30, 0.22)';
+        ctx.fillRect(tx - PX * 5, ty + PX * 2, PX * 10, PX * 2);
+        ctx.fillStyle = OUTLINE;
+        ctx.fillRect(tx - PX * 6, ty - PX * 3, PX * 12, PX * 6);
+        ctx.fillRect(tx - PX * 4, ty - PX * 5, PX * 8, PX * 2);
+        ctx.fillStyle = pal.tree;
+        ctx.fillRect(tx - PX * 5, ty - PX * 2, PX * 10, PX * 4);
+        ctx.fillRect(tx - PX * 3, ty - PX * 4, PX * 6, PX * 2);
+        ctx.fillStyle = pal.treeLight;
+        ctx.fillRect(tx - PX * 4, ty - PX * 2, PX * 4, PX * 2);
+      } else {
+        // Pixel rock
+        ctx.fillStyle = OUTLINE;
+        ctx.fillRect(tx - PX * 4, ty - PX * 2, PX * 8, PX * 5);
+        ctx.fillRect(tx - PX * 3, ty - PX * 3, PX * 6, PX);
+        ctx.fillStyle = pal.cliff;
+        ctx.fillRect(tx - PX * 3, ty - PX, PX * 6, PX * 3);
+        ctx.fillStyle = pal.treeLight;
+        ctx.fillRect(tx - PX * 2, ty - PX * 2, PX * 3, PX);
+      }
+    };
+
+    const propStep = 44;
+    const firstT = Math.floor(scroll / propStep) - 1;
+    const tCols = Math.ceil(W / propStep) + 3;
+    for (let k = 0; k < tCols; k++) {
+      const idx = firstT + k;
+      const tx = idx * propStep - scroll + (rnd(idx * 7) - 0.5) * 14;
+      const kTop = rnd(idx * 17) < 0.55 ? 0 : rnd(idx * 17) < 0.85 ? 1 : 2;
+      const kBot = rnd(idx * 29) < 0.55 ? 0 : rnd(idx * 29) < 0.85 ? 1 : 2;
+      drawProp(tx, H * 0.13 + rnd(idx * 13) * 14, kTop);
+      drawProp(tx + 18, H * 0.90 + rnd(idx * 23) * 12, kBot);
+    }
   }
 
   _drawFox(ctx, fox, pos, weapon, idx) {
     const spr = getAsset(fox.spriteKey);
-    const wpnSpr = getAsset(weapon.spriteKey);
-
-    const bobSpeed = this.marching ? 14 : 5.2;
-    const wave = Math.sin(this.time * bobSpeed + idx * 1.6);
-    const hop = this.marching ? Math.abs(wave) * 9 : Math.max(0, wave) * 2.5;
-    const stretchY = 1 + wave * (this.marching ? 0.05 : 0.032);
-    const stretchX = 1 - wave * (this.marching ? 0.04 : 0.025);
+    const walk = this.marching
+      ? (Math.sin(this.time * 14 + idx * 1.6) > 0 ? PX * 2 : 0)
+      : (Math.sin(this.time * 4 + idx * 1.7) > 0 ? PX : 0);
     const recoil = this.foxRecoil.get(fox.id) || 0;
+    const { dw, dh } = this._foxDrawSize(fox);
 
-    // 2.5D Soft Contact Shadow
-    ctx.fillStyle = 'rgba(35, 18, 12, 0.36)';
-    ctx.beginPath();
-    ctx.ellipse(pos.x, pos.y - 2, 26 * (1 - hop * 0.02), 8, 0, 0, Math.PI * 2);
-    ctx.fill();
+    // Pixel contact shadow
+    ctx.fillStyle = 'rgba(20, 16, 30, 0.28)';
+    ctx.fillRect(snap(pos.x - dw * 0.34), snap(pos.y - PX * 2), snap(dw * 0.68), PX * 2);
 
-    // Draw Fox Sprite with squash & stretch anchored at feet
     if (spr) {
-      const targetH = fox.id === 'red' ? 76 : 66;
-      const aspect = spr.width / spr.height;
-      const dw = targetH * aspect * stretchX;
-      const dh = targetH * stretchY;
-      ctx.drawImage(spr, Math.floor(pos.x - dw * 0.5 - recoil * 0.35), Math.floor(pos.y - dh - hop), Math.round(dw), Math.round(dh));
-    }
-
-    // Draw Oversized Chunky Pixel Weapon with recoil kickback & slight tilt!
-    if (wpnSpr) {
-      const wpnW = 46;
-      const wpnH = (wpnSpr.height / wpnSpr.width) * wpnW;
-      const gx = pos.x + fox.weaponOffset.x - recoil;
-      const gy = pos.y + fox.weaponOffset.y - hop * 0.8;
-      ctx.save();
-      ctx.translate(gx, gy);
-      ctx.rotate(-recoil * 0.035);
-      ctx.drawImage(wpnSpr, -wpnW * 0.25, -wpnH * 0.5, wpnW, wpnH);
-      ctx.restore();
+      const x0 = snap(pos.x - dw * 0.5 - recoil * 0.5);
+      const y0 = snap(pos.y - dh - walk);
+      if (this.marching) {
+        // 2-frame walk: body bobs, the bottom 3 art rows (legs) shuffle back and forth
+        const legRows = 3;
+        const sh = spr.height - legRows;
+        const legX = Math.sin(this.time * 14 + idx * 1.6) > 0 ? PX : -PX;
+        ctx.drawImage(spr, 0, 0, spr.width, sh, x0, y0, dw, sh * PX);
+        ctx.drawImage(spr, 0, sh, spr.width, legRows, x0 + legX, snap(pos.y) - legRows * PX, dw, legRows * PX);
+      } else {
+        ctx.drawImage(spr, x0, y0, dw, dh);
+      }
     }
   }
 
   _drawObstacle(ctx, obs) {
-    const wobX = obs.wobble > 0 ? Math.sin(this.time * 68) * obs.wobble * 4.5 : 0;
-    const squash = obs.wobble > 0 ? obs.wobble * 0.09 : 0;
-    const idlePulse = Math.sin(this.time * 3.2 + obs.phase) * 0.02;
-
+    const wobX = obs.wobble > 0 ? (Math.sin(this.time * 68) > 0 ? PX : -PX) : 0;
     const spr = getObstacleAsset(obs.kind, obs.flash > 0);
+    const step = obs.moving ? (Math.sin(this.time * 12 + obs.phase) > 0 ? PX : 0) : 0;
 
-    // 2.5D Ground Contact Shadow
-    ctx.fillStyle = 'rgba(35, 18, 12, 0.38)';
-    ctx.beginPath();
-    ctx.ellipse(obs.x, obs.y - 3, obs.w * 0.48, obs.isBoss ? 14 : 9, 0, 0, Math.PI * 2);
-    ctx.fill();
+    const drawW = spr ? spr.width * PX : obs.w;
+    const drawH = spr ? spr.height * PX : obs.h;
 
-    let drawW = obs.w;
-    let drawH = obs.h;
+    // Pixel contact shadow
+    ctx.fillStyle = 'rgba(20, 16, 30, 0.28)';
+    ctx.fillRect(snap(obs.x - drawW * 0.36), snap(obs.y - PX * 2), snap(drawW * 0.72), PX * 2);
+
     if (spr) {
-      const aspect = spr.width / spr.height;
-      drawH = obs.h * (1 - squash + idlePulse);
-      drawW = drawH * aspect * (1 + squash - idlePulse * 0.5);
-      const drawX = Math.floor(obs.x - drawW * 0.5 + wobX);
-      const drawY = Math.floor(obs.y - drawH);
-      ctx.drawImage(spr, drawX, drawY, Math.round(drawW), Math.round(drawH));
-
-      // Focus target reticle
-      if (this.focusTargetId === obs.id) {
-        const pulse = Math.sin(this.time * 12) * 3;
-        ctx.strokeStyle = '#ff595e';
-        ctx.lineWidth = 2.5;
-        ctx.strokeRect(drawX - 4 - pulse * 0.5, drawY - 4 - pulse * 0.5, drawW + 8 + pulse, drawH + 8 + pulse);
+      const x0 = snap(obs.x - drawW * 0.5 + wobX);
+      const sh = spr.height - 3;
+      if (obs.moving && spr.height > 14 && obs.kind !== 'slime' && obs.kind !== 'chest') {
+        // 2-frame shuffle: body bobs, legs swap sides
+        const legX = step ? PX : -PX;
+        ctx.drawImage(spr, 0, 0, spr.width, sh, x0, snap(obs.y - drawH - step), drawW, sh * PX);
+        ctx.drawImage(spr, 0, sh, spr.width, 3, x0 + legX, snap(obs.y) - 3 * PX, drawW, 3 * PX);
+      } else if (obs.moving && obs.kind === 'slime') {
+        // slime squash & stretch hop
+        const squash = step ? PX * 2 : 0;
+        ctx.drawImage(spr, x0 - squash / 2, snap(obs.y - drawH + squash), drawW + squash, drawH - squash);
+      } else {
+        ctx.drawImage(spr, x0, snap(obs.y - drawH - step), drawW, drawH);
       }
     }
 
-    // Glossy Cozy RPG HP Bar
-    const ratio = Math.max(0, obs.hp / obs.maxHp);
-    const barW = obs.isBoss ? 96 : 52;
-    const barH = obs.isBoss ? 10 : 7;
-    const bx = Math.floor(obs.x - barW * 0.5);
-    const by = Math.floor(obs.y - drawH - (obs.isBoss ? 16 : 10));
-
-    ctx.fillStyle = '#331a12';
-    ctx.fillRect(bx - 2, by - 2, barW + 4, barH + 4);
-    ctx.fillStyle = '#5c362c';
-    ctx.fillRect(bx, by, barW, barH);
-    ctx.fillStyle = obs.isBoss ? '#ff4d6d' : obs.isTreasure ? '#ffd166' : '#52e58c';
-    ctx.fillRect(bx, by, Math.max(0, Math.ceil(barW * ratio)), barH);
-    // Top shine pixel strip
-    ctx.fillStyle = 'rgba(255,255,255,0.35)';
-    ctx.fillRect(bx, by, Math.max(0, Math.ceil(barW * ratio)), 2);
-
-    if (obs.isBoss) {
-      ctx.font = '900 13px "Jua", "Pretendard", sans-serif';
-      ctx.textAlign = 'center';
-      ctx.lineWidth = 3.5;
-      ctx.strokeStyle = '#331a12';
-      ctx.strokeText(`👑 ${obs.name}`, obs.x, by - 5);
-      ctx.fillStyle = '#ffe66d';
-      ctx.fillText(`👑 ${obs.name}`, obs.x, by - 5);
+    if (this.focusTargetId === obs.id) {
+      // Pixel crosshair corners
+      const cx = snap(obs.x);
+      const cy = snap(obs.y - drawH * 0.5);
+      const r = snap(Math.max(drawW, drawH) * 0.6 + (Math.sin(this.time * 12) > 0 ? PX : 0));
+      const L = PX * 3;
+      ctx.fillStyle = '#ff4d4d';
+      for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+        const x0 = cx + sx * r;
+        const y0 = cy + sy * r;
+        ctx.fillRect(sx < 0 ? x0 : x0 - L, y0 - (sy < 0 ? 0 : PX), L, PX);
+        ctx.fillRect(x0 - (sx < 0 ? 0 : PX), sy < 0 ? y0 : y0 - L, PX, L);
+      }
     }
+
+    // Pixel HP bar (only once damaged, always for the boss)
+    const ratio = Math.max(0, obs.hp / obs.maxHp);
+    if (ratio >= 1 && !obs.isBoss) return;
+    const barW = obs.isBoss ? 72 : 24;
+    const barH = obs.isBoss ? 6 : 4;
+    const bx = snap(obs.x - barW * 0.5);
+    const by = snap(obs.y - drawH - step - (obs.isBoss ? 10 : 6));
+    ctx.fillStyle = OUTLINE;
+    ctx.fillRect(bx - PX, by - PX, barW + PX * 2, barH + PX * 2);
+    ctx.fillStyle = '#3a2a3a';
+    ctx.fillRect(bx, by, barW, barH);
+    ctx.fillStyle = obs.isTreasure ? '#f6c445' : '#ff4757';
+    ctx.fillRect(bx, by, snap(barW * ratio), barH);
   }
 
   _drawCanvasOverlays(ctx, W, H) {
-    // Boss Timer Banner
-    if (this.bossTimer > 0) {
-      const bw = 184;
-      const bx = Math.floor((W - bw) / 2);
-      const by = 10;
-      ctx.fillStyle = 'rgba(51, 26, 18, 0.88)';
-      ctx.fillRect(bx - 5, by - 3, bw + 10, 26);
-      ctx.strokeStyle = '#ffd166';
-      ctx.lineWidth = 2;
-      ctx.strokeRect(bx - 5, by - 3, bw + 10, 26);
+    ctx.textAlign = 'center';
 
-      ctx.fillStyle = '#ff4d6d';
-      ctx.fillRect(bx, by + 14, Math.floor(bw * (this.bossTimer / this.bossMaxTimer)), 6);
-      ctx.font = '800 12px "Jua", "Pretendard", sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillStyle = '#fff5cc';
-      ctx.fillText(`🔥 BOSS 제한시간 ${this.bossTimer.toFixed(1)}s`, W / 2, by + 10);
+    // Square pixel Boss Timer Banner (top center)
+    if (this.bossTimer > 0) {
+      const bw = 180;
+      const bh = 22;
+      const bx = Math.floor((W - bw) / 2);
+      const by = 8;
+      ctx.fillStyle = OUTLINE;
+      ctx.fillRect(bx - 2, by - 2, bw + 4, bh + 4);
+      ctx.fillStyle = '#262136';
+      ctx.fillRect(bx, by, bw, bh);
+      ctx.fillStyle = '#e84848';
+      ctx.fillRect(bx, by, Math.floor(bw * (this.bossTimer / this.bossMaxTimer)), bh);
+      ctx.fillStyle = 'rgba(255,255,255,0.22)';
+      ctx.fillRect(bx, by, Math.floor(bw * (this.bossTimer / this.bossMaxTimer)), 4);
+      ctx.font = `bold 12px ${FONT}`;
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = OUTLINE;
+      const boss = this.obstacles.find((o) => o.isBoss);
+      const label = `${boss ? boss.name : 'BOSS'} ${this.bossTimer.toFixed(1)}s`;
+      ctx.strokeText(label, W / 2, by + 15);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(label, W / 2, by + 15);
     }
 
-    // Fever Gauge Pill (bottom-left)
-    const fw = 136;
+    // Square pixel Fever Gauge (top-left)
+    const fw = 104;
+    const fh = 16;
     const fx = 10;
-    const fy = H - 26;
-    const ratio = this.feverTime > 0 ? this.feverTime / 8.0 : this.feverCharge / 100;
-    ctx.fillStyle = 'rgba(51, 26, 18, 0.86)';
-    ctx.fillRect(fx, fy, fw, 18);
-    ctx.strokeStyle = '#f5c26b';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(fx, fy, fw, 18);
+    const fy = 10;
+    const ratio = Math.min(1, this.feverTime > 0 ? this.feverTime / 8.0 : this.feverCharge / 100);
+    ctx.fillStyle = OUTLINE;
+    ctx.fillRect(fx - 2, fy - 2, fw + 4, fh + 4);
+    ctx.fillStyle = '#262136';
+    ctx.fillRect(fx, fy, fw, fh);
+    ctx.fillStyle = this.feverTime > 0 ? (Math.floor(this.time * 8) % 2 ? '#ff9f43' : '#ffd23f') : '#f4a836';
+    ctx.fillRect(fx, fy, Math.floor(fw * ratio), fh);
+    ctx.fillStyle = 'rgba(255,255,255,0.25)';
+    ctx.fillRect(fx, fy, Math.floor(fw * ratio), 3);
 
-    ctx.fillStyle =
-      this.feverTime > 0 ? `hsl(${(this.time * 280) % 360}, 95%, 60%)` : '#ff7b47';
-    ctx.fillRect(fx + 2, fy + 2, Math.floor((fw - 4) * Math.min(1, ratio)), 14);
-    ctx.fillStyle = 'rgba(255,255,255,0.28)';
-    ctx.fillRect(fx + 2, fy + 2, Math.floor((fw - 4) * Math.min(1, ratio)), 4);
-
-    ctx.font = '800 11px "Jua", "Pretendard", sans-serif';
-    ctx.textAlign = 'center';
-    ctx.lineWidth = 2.5;
-    ctx.strokeStyle = '#331a12';
+    ctx.font = `bold 10px ${FONT}`;
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = OUTLINE;
     const label =
-      this.feverTime > 0
-        ? `🦊 FEVER ${this.feverTime.toFixed(1)}s!`
-        : `🔥 여우불 피버 ${Math.floor(this.feverCharge)}%`;
-    ctx.strokeText(label, fx + fw / 2, fy + 13);
+      this.feverTime > 0 ? `FEVER ${this.feverTime.toFixed(1)}s` : `피버 ${Math.floor(this.feverCharge)}%`;
+    ctx.strokeText(label, fx + fw / 2, fy + 12);
     ctx.fillStyle = '#ffffff';
-    ctx.fillText(label, fx + fw / 2, fy + 13);
+    ctx.fillText(label, fx + fw / 2, fy + 12);
   }
 }

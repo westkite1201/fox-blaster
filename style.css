@@ -739,3 +739,491 @@ html, body {
 .modal-card .action-btn {
   width: 100%;
 }
+
+/* ===================================================================
+   Flat Cartoon Theme (Gunslinger-style): flat fills, dark navy outline,
+   teal upgrade cards, dark cost pills. Overrides the old cozy wood look.
+   =================================================================== */
+:root {
+  --ink: #2e2a36;
+  --teal: #6fd3c9;
+  --teal-deep: #3fb3a8;
+  --panel: #f3efe4;
+  --slot: #dcd6c6;
+  --navy: #3a3550;
+}
+
+html, body { background: #2e2a36; }
+
+#app {
+  background: var(--panel);
+  border: 4px solid var(--ink);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5);
+}
+
+.hud {
+  background: var(--navy);
+  border-bottom: 3px solid var(--ink);
+  box-shadow: none;
+}
+
+.pill {
+  background: var(--ink);
+  border: 2px solid #000;
+  box-shadow: none;
+  border-radius: 999px;
+}
+
+.coin-dot { background: #ffd23f; border-width: 2px; }
+.orb-dot { background: #ff9f43; border-width: 2px; }
+.orb-pill { color: #ffc27a; }
+.stage-badge { color: #fff; text-shadow: none; }
+.dps-sub { color: #9ef0a8; text-shadow: none; }
+
+.icon-btn {
+  background: var(--teal);
+  box-shadow: 0 3px 0 var(--ink);
+}
+
+.boss-btn { background: #ff5a4e; }
+.danger-btn { background: #f1c0b8; color: #8a1f1f; }
+
+.battle-wrap {
+  flex: 0 0 50%;
+  background: #7fcf6a;
+  border-bottom: 3px solid var(--ink);
+}
+
+#battle-canvas { image-rendering: auto; }
+
+.toast {
+  background: var(--ink);
+  border: 2px solid #ffd23f;
+  color: #fff;
+  box-shadow: none;
+}
+
+.lower-panel { background: var(--panel); }
+
+.tab-bar {
+  background: var(--navy);
+  border-bottom: 3px solid var(--ink);
+}
+
+.tab-btn {
+  background: #5a5474;
+  color: #d9d4ea;
+  text-shadow: none;
+  border-width: 2px;
+}
+
+.tab-btn.active {
+  background: var(--panel);
+  color: var(--ink);
+}
+
+.board-hint { color: #5a5474; }
+.auto-btn { background: var(--slot); }
+.auto-btn.on { background: var(--teal); color: var(--ink); }
+
+.board-container {
+  background: #c7c0ad;
+  border: 3px solid var(--ink);
+  box-shadow: none;
+}
+
+.synergy-line { filter: none; }
+
+.cell {
+  background: var(--slot);
+  border: 2px solid #a9a290;
+  box-shadow: none;
+}
+
+.cell.has-weapon {
+  background: #fff;
+  border: 2.5px solid var(--ink);
+  box-shadow: 0 3px 0 var(--ink);
+}
+
+.cell.has-chip {
+  background: #ffe9a8;
+  border: 2.5px solid var(--ink);
+  box-shadow: 0 3px 0 var(--ink);
+}
+
+.cell.has-chip .cell-label { color: var(--ink); text-shadow: none; }
+
+.cell.drop-merge {
+  background: #ffd23f !important;
+  border-color: var(--ink) !important;
+  box-shadow: 0 3px 0 var(--ink);
+}
+
+.cell-sprite { image-rendering: auto; filter: none; }
+.cell-tier { background: var(--ink); color: #ffd23f; }
+
+.action-btn {
+  border: 3px solid var(--ink);
+  box-shadow: 0 4px 0 var(--ink);
+  color: var(--ink);
+}
+
+.weapon-btn, .chip-btn, .prestige-btn { background: var(--teal); }
+.chip-btn { background: #ffd23f; }
+.prestige-btn { background: #ff9f43; }
+
+.btn-title { text-shadow: none; color: var(--ink); }
+
+.btn-cost {
+  margin-top: 3px;
+  padding: 1px 10px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: #ffd23f;
+  text-shadow: none;
+}
+
+.trash-zone {
+  background: var(--slot);
+  border: 2.5px dashed var(--ink);
+  color: var(--ink);
+}
+
+.section-label { color: var(--ink); }
+
+.item-card {
+  background: var(--teal);
+  border: 3px solid var(--ink);
+  box-shadow: 0 3px 0 var(--ink);
+}
+
+.item-desc { color: #24423f; }
+
+.fox-avatar {
+  background: #fff;
+  border: 2.5px solid var(--ink);
+}
+
+.fox-avatar img { image-rendering: auto; }
+
+.buy-btn {
+  background: var(--ink);
+  color: #ffd23f;
+  border: 2px solid #000;
+  box-shadow: 0 3px 0 #000;
+}
+
+.buy-btn:disabled { background: #7d7890; color: #cfcbe0; }
+.buy-btn.owned { background: #fff; color: var(--ink); border-color: var(--ink); }
+
+.prestige-hero {
+  background: var(--navy);
+  border: 3px solid var(--ink);
+}
+
+.prestige-title { color: #ffd23f; }
+.prestige-desc { color: #d9d4ea; }
+
+.drag-ghost {
+  background: #fff;
+  border: 3px solid var(--ink);
+  box-shadow: 0 6px 0 rgba(0, 0, 0, 0.35);
+}
+
+.modal-card {
+  background: var(--panel);
+  border: 4px solid var(--ink);
+  box-shadow: 0 8px 0 rgba(0, 0, 0, 0.4);
+}
+
+.modal-title { color: var(--ink); }
+.modal-text { color: #4a4560; }
+
+/* ===================================================================
+   Pixel Theme: Galmuri pixel font, square chunky panels, crisp sprites.
+   =================================================================== */
+html, body, button, input {
+  font-family: 'Galmuri11', 'DungGeunMo', monospace;
+}
+
+img, canvas, .cell-sprite, .fox-avatar img, #battle-canvas {
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+#app { border-radius: 0; }
+
+.pill, .icon-btn, .mini-btn, .auto-btn, .tab-btn, .board-container, .cell,
+.action-btn, .trash-zone, .item-card, .fox-avatar, .buy-btn, .prestige-hero,
+.modal-card, .drag-ghost, .toast, .cell-tier, .btn-cost, .pip {
+  border-radius: 0 !important;
+}
+
+.tab-btn { border-bottom: none; }
+
+.stage-badge { font-size: 14px; font-weight: bold; }
+.btn-title { font-size: 14px; font-weight: bold; }
+.btn-cost { font-size: 12px; }
+.item-name { font-size: 14px; font-weight: bold; }
+.item-desc { font-size: 11px; }
+.cell-label { font-size: 11px; }
+.cell-tier { font-size: 10px; }
+
+.cell-weapon-img { width: 60px; height: 40px; }
+.cell-chip-img { width: 40px; height: 40px; }
+.fox-avatar img { width: 44px; height: 44px; }
+
+.battle-wrap { background: #78b45a; }
+
+/* ===================================================================
+   Dark Pixel RPG UI: deep navy panels, bevelled slots, chunky buttons.
+   (Bevel = inset light top-left / dark bottom-right, like 16-bit menus.)
+   =================================================================== */
+:root {
+  --px-ink: #14111f;
+  --px-panel: #262238;
+  --px-panel-2: #312c4a;
+  --px-slot: #1c1930;
+  --px-hi: rgba(255, 255, 255, 0.18);
+  --px-lo: rgba(0, 0, 0, 0.45);
+  --px-text: #ece6ff;
+  --px-sub: #a59cc9;
+}
+
+html, body { background: #0e0c17; }
+
+#app {
+  background: var(--px-panel);
+  border: 4px solid var(--px-ink);
+  color: var(--px-text);
+}
+
+.hud {
+  background: var(--px-panel-2);
+  border-bottom: 4px solid var(--px-ink);
+  box-shadow: inset 0 -3px 0 var(--px-lo), inset 0 3px 0 var(--px-hi);
+}
+
+.pill {
+  background: var(--px-slot);
+  border: 3px solid var(--px-ink);
+  box-shadow: inset 2px 2px 0 var(--px-lo);
+}
+
+.icon-btn {
+  background: #4a4470;
+  border: 3px solid var(--px-ink);
+  box-shadow: inset 2px 2px 0 var(--px-hi), inset -2px -2px 0 var(--px-lo), 0 3px 0 var(--px-ink);
+}
+
+.battle-wrap { border-bottom: 4px solid var(--px-ink); }
+
+.lower-panel { background: var(--px-panel); }
+
+.tab-bar {
+  background: var(--px-ink);
+  border-bottom: 4px solid var(--px-ink);
+  padding: 6px 6px 0;
+}
+
+.tab-btn {
+  background: #3a3458;
+  color: var(--px-sub);
+  border: 3px solid var(--px-ink);
+  border-bottom: none;
+  box-shadow: inset 2px 2px 0 var(--px-hi);
+}
+
+.tab-btn.active {
+  background: var(--px-panel);
+  color: #ffd84a;
+  transform: none;
+}
+
+.board-hint, .section-label { color: var(--px-sub); }
+
+.auto-btn {
+  background: #3a3458;
+  color: var(--px-text);
+  border: 3px solid var(--px-ink);
+}
+.auto-btn.on { background: #3fbf7f; color: var(--px-ink); }
+
+.board-container {
+  background: var(--px-ink);
+  border: 3px solid #0a0812;
+  box-shadow: inset 0 0 0 3px #2e2948;
+  padding: 9px;
+}
+
+.cell {
+  background: var(--px-slot);
+  border: 3px solid #0a0812;
+  box-shadow: inset 2px 2px 0 var(--px-lo), inset -2px -2px 0 rgba(255, 255, 255, 0.05);
+}
+
+.cell.has-weapon {
+  background: #3d3768;
+  border: 3px solid var(--px-ink);
+  box-shadow: inset 3px 3px 0 var(--px-hi), inset -3px -3px 0 var(--px-lo), 0 3px 0 #0a0812;
+}
+
+.cell.has-chip {
+  background: #2c4a5e;
+  border: 3px solid var(--px-ink);
+  box-shadow: inset 3px 3px 0 var(--px-hi), inset -3px -3px 0 var(--px-lo), 0 3px 0 #0a0812;
+}
+
+.cell-label { color: var(--px-text) !important; text-shadow: 1px 1px 0 var(--px-ink); }
+.cell.has-chip .cell-label { color: #bfefff !important; }
+.cell-tier { background: var(--px-ink); }
+
+.cell.drop-merge {
+  background: #6a5a20 !important;
+  border-color: #ffd84a !important;
+}
+
+.action-btn {
+  border: 3px solid var(--px-ink);
+  box-shadow: inset 3px 3px 0 rgba(255, 255, 255, 0.35), inset -3px -3px 0 rgba(0, 0, 0, 0.3), 0 4px 0 var(--px-ink);
+}
+.action-btn:active:not(:disabled) { box-shadow: inset 3px 3px 0 rgba(0, 0, 0, 0.3); }
+
+.weapon-btn { background: #ff9a2e; }
+.chip-btn { background: #3fa9f5; }
+.prestige-btn { background: #b06cff; }
+.btn-title { color: #fff; text-shadow: 2px 2px 0 var(--px-ink); }
+.btn-cost { background: var(--px-ink); color: #ffd84a; }
+
+.trash-zone {
+  background: var(--px-slot);
+  border: 3px dashed #5a5280;
+  color: var(--px-sub);
+}
+
+.item-card {
+  background: var(--px-panel-2);
+  border: 3px solid var(--px-ink);
+  box-shadow: inset 3px 3px 0 var(--px-hi), inset -3px -3px 0 var(--px-lo), 0 3px 0 var(--px-ink);
+}
+.item-name { color: var(--px-text); }
+.item-desc { color: var(--px-sub); }
+
+.fox-avatar {
+  background: #5a9a4a;
+  border: 3px solid var(--px-ink);
+  box-shadow: inset 2px 2px 0 var(--px-hi), inset -2px -2px 0 var(--px-lo);
+}
+
+.buy-btn {
+  background: #ffd84a;
+  color: var(--px-ink);
+  border: 3px solid var(--px-ink);
+  box-shadow: inset 2px 2px 0 rgba(255, 255, 255, 0.5), inset -2px -2px 0 rgba(0, 0, 0, 0.25), 0 3px 0 var(--px-ink);
+}
+.buy-btn:disabled { background: #4a4468; color: #8f88b0; box-shadow: none; }
+.buy-btn.owned { background: #3fbf7f; color: var(--px-ink); }
+
+.prestige-hero {
+  background: #3a2a5e;
+  border: 3px solid var(--px-ink);
+  box-shadow: inset 3px 3px 0 var(--px-hi), inset -3px -3px 0 var(--px-lo);
+}
+
+.toast {
+  background: var(--px-ink);
+  border: 3px solid #ffd84a;
+  color: #fff;
+}
+
+.drag-ghost {
+  background: #3d3768;
+  border: 3px solid #ffd84a;
+}
+
+.modal-card {
+  background: var(--px-panel-2);
+  border: 4px solid var(--px-ink);
+  color: var(--px-text);
+}
+.modal-title { color: #ffd84a; }
+.modal-text { color: var(--px-sub); }
+.danger-btn { background: #8a2a3a; color: #ffd0d0; border: 3px solid var(--px-ink); }
+
+/* Native-grid pixel sprites: keep aspect, no distortion */
+.cell-weapon-img, .cell-chip-img, .fox-avatar img { object-fit: contain; image-rendering: pixelated; }
+.cell-weapon-img { width: 50px; height: 36px; }
+.cell-chip-img { width: 38px; height: 38px; }
+.fox-avatar img { width: 46px; height: 46px; }
+
+/* ===================================================================
+   Landscape (Horizontal) Layout: wide pixel battlefield on the left,
+   merge board & squad controls on the right.
+   =================================================================== */
+#app {
+  width: min(1040px, 98vw);
+  max-width: 1040px;
+  height: min(600px, 94vh);
+  max-height: 600px;
+  display: grid;
+  grid-template-columns: 1fr 376px;
+  grid-template-rows: auto 1fr;
+}
+
+.hud {
+  grid-column: 1 / -1;
+}
+
+.battle-wrap {
+  flex: none;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  border-bottom: none;
+  border-right: 4px solid var(--px-ink);
+}
+
+.lower-panel {
+  flex: none;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.board-container {
+  flex: 1;
+  min-height: 0;
+}
+
+.merge-grid {
+  height: 100%;
+}
+
+.fox-avatar img {
+  width: 40px;
+  height: 40px;
+  image-rendering: pixelated;
+}
+
+@media (max-width: 780px) {
+  #app {
+    width: 100%;
+    max-width: 100%;
+    height: 100%;
+    max-height: 100%;
+    grid-template-columns: 1fr;
+    grid-template-rows: auto 46% 1fr;
+  }
+  .battle-wrap {
+    border-right: none;
+    border-bottom: 4px solid var(--px-ink);
+  }
+}
+
+/* Dot icons: integer 3x scaling of the 22x12 gun / 14x14 chip canvases */
+.cell-weapon-img { width: 66px; height: 36px; object-fit: contain; image-rendering: pixelated; filter: none; }
+.cell-chip-img { width: 42px; height: 42px; object-fit: contain; image-rendering: pixelated; filter: none; }
