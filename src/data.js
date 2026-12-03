@@ -425,6 +425,18 @@ export const MAP_OBSTACLES = {
   gemtree: { name: '다이아 나무', hpMult: 2.2, goldMult: 1.5, w: 60, h: 72, gems: true },
 };
 
+// Vampire Survivors-style level-up skills (pick 1 of 3 during a run)
+export const RUN_SKILLS = [
+  { id: 'atk', icon: '⚔️', name: '화력 증폭', desc: '이번 판 모든 무기 공격력 +25%', color: '#ff6b6b' },
+  { id: 'rate', icon: '⚡', name: '광속 연사', desc: '이번 판 연사속도 +20%', color: '#ffd94a' },
+  { id: 'shots', icon: '🎯', name: '탄막 확장', desc: '이번 판 모든 무기 발사 탄수 +1', color: '#4cc9f0' },
+  { id: 'crit', icon: '💥', name: '치명 일격', desc: '이번 판 치명타 확률 +12%', color: '#ff8ae2' },
+  { id: 'speed', icon: '👟', name: '신속 기동', desc: '여우 부대 이동속도 +20%', color: '#7ed957' },
+  { id: 'magnet', icon: '🧲', name: '경험치 자석', desc: '보석 흡수 범위 +45%', color: '#5ef0ff' },
+  { id: 'heal', icon: '❤️', name: '긴급 회복', desc: 'HP 40% 회복 + 최대 HP +15', color: '#ff5e7e' },
+  { id: 'gold', icon: '💰', name: '보급 잭팟', desc: '즉시 보너스 골드 + 피버 35% 충전', color: '#ffa53a' },
+];
+
 export function getUpgradeCost(upg, level) {
   return Math.floor(upg.baseCost * Math.pow(upg.costScale, level));
 }

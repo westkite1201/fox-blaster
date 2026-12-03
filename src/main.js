@@ -18,6 +18,7 @@ import {
   GEM_GACHA_COST,
   gradeOf,
   gradeColor,
+  RUN_SKILLS,
 } from './data.js';
 import { BattleEngine } from './game.js';
 import { getAssetURL, preloadAllAssets } from './sprites.js';
@@ -114,6 +115,17 @@ const offlineModal = document.getElementById('offline-modal');
 const offlineMsg = document.getElementById('offline-msg');
 const btnOfflineOk = document.getElementById('btn-offline-ok');
 
+const levelupModal = document.getElementById('levelup-modal');
+const levelupTitle = document.getElementById('levelup-title');
+const skillChoicesEl = document.getElementById('skill-choices');
+const resultModal = document.getElementById('result-modal');
+const resultTitle = document.getElementById('result-title');
+const resultSub = document.getElementById('result-sub');
+const resultStatsEl = document.getElementById('result-stats');
+const btnResultNext = document.getElementById('btn-result-next');
+const btnResultLobby = document.getElementById('btn-result-lobby');
+let runPaused = false;
+
 function showToast(msg) {
   const layer = inLobby ? globalToastLayer : toastLayer;
   const el = document.createElement('div');
@@ -124,19 +136,92 @@ function showToast(msg) {
   setTimeout(() => el.remove(), 2400);
 }
 
+function showLevelUpModal(level) {
+  runPaused = true;
+  levelupTitle.textContent = `⬆️ LEVEL UP! Lv.${level}`;
+  const pool = [...RUN_SKILLS];
+  const picks = [];
+  while (picks.length < 3 && pool.length > 0) {
+    const idx = Math.floor(Math.random() * pool.length);
+    picks.push(pool.splice(idx, 1)[0]);
+  }
+  skillChoicesEl.innerHTML = '';
+  for (const sk of picks) {
+    const btn = document.createElement('button');
+    btn.className = 'skill-card';
+    btn.style.borderColor = sk.color;
+    btn.innerHTML = `
+      <span class="skill-icon">${sk.icon}</span>
+      <span class="skill-name" style="color:${sk.color}">${sk.name}</span>
+      <span class="skill-desc">${sk.desc}</span>
+    `;
+    btn.addEventListener('click', () => {
+      sfx.unlock();
+      sfx.merge(5);
+      engine.applyRunSkill(sk.id);
+      levelupModal.classList.add('hidden');
+      runPaused = false;
+      showToast(`${sk.icon} ${sk.name} 적용!`);
+      saveState(state);
+    });
+    skillChoicesEl.appendChild(btn);
+  }
+  levelupModal.classList.remove('hidden');
+}
+
+function showResultModal(res) {
+  runPaused = true;
+  const biome = getBiomeForStage(res.stage);
+  if (res.victory) {
+    resultTitle.textContent = `🎉 STAGE ${res.stage} CLEAR!`;
+    resultTitle.style.color = '#7ed957';
+    resultSub.textContent = `${biome.name} 보스를 격파했습니다!`;
+    btnResultNext.querySelector('.btn-title').textContent = `▶ STAGE ${state.stage} 출격`;
+  } else {
+    resultTitle.textContent = res.reason === 'timeout' ? '⏱️ TIME OVER' : '💀 DEFEAT';
+    resultTitle.style.color = '#ff5e7e';
+    resultSub.textContent =
+      res.reason === 'timeout'
+        ? '보스 제한 시간이 초과되었습니다. 로비에서 강화 후 재도전하세요!'
+        : '여우 특공대가 쓰러졌습니다. 로비에서 강화 후 재도전하세요!';
+    btnResultNext.querySelector('.btn-title').textContent = `🔄 STAGE ${state.stage} 재도전`;
+  }
+  const totalGold = res.runGold + res.bonusGold;
+  const totalGems = res.runGems + res.bonusGems;
+  resultStatsEl.innerHTML = `
+    <div class="res-row"><span>처치 수</span><b>${res.runKills}</b></div>
+    <div class="res-row"><span>도달 레벨</span><b>Lv.${res.runLevel}</b></div>
+    <div class="res-row"><span>획득 골드</span><b style="color:#ffd84a">+${formatNum(totalGold)} G${res.bonusGold ? ` (보너스 +${formatNum(res.bonusGold)})` : ''}</b></div>
+    <div class="res-row"><span>획득 다이아</span><b style="color:#7ef0ff">+${totalGems} 💎${res.bonusGems ? ` (보너스 +${res.bonusGems})` : ''}</b></div>
+  `;
+  resultModal.classList.remove('hidden');
+  renderSquadTab();
+  renderPrestigeTab();
+  renderArmoryTab();
+  saveState(state);
+}
+
+btnResultNext.addEventListener('click', () => {
+  sfx.unlock();
+  sfx.merge(4);
+  resultModal.classList.add('hidden');
+  runPaused = false;
+  engine.startRun();
+  updateHudAndButtons();
+});
+
+btnResultLobby.addEventListener('click', () => {
+  sfx.unlock();
+  sfx.click();
+  resultModal.classList.add('hidden');
+  runPaused = false;
+  setScreen('lobby');
+});
+
 const engine = new BattleEngine(canvas, state, {
   onHudChange: () => updateHudAndButtons(),
-  onWaveClear: (newStage) => {
-    const biome = getBiomeForStage(newStage);
-    showToast(`🎉 스테이지 ${newStage} 돌파! (${biome.name})`);
-    renderSquadTab();
-    renderPrestigeTab();
-    saveState(state);
-  },
-  onBossFail: () => {
-    showToast('⏱️ 보스 시간 초과! 화력을 키워 [👑 보스도전]을 눌러주세요!');
-    updateHudAndButtons();
-  },
+  onLevelUp: (lv) => showLevelUpModal(lv),
+  onRunEnd: (res) => showResultModal(res),
   onToast: (msg) => showToast(msg),
 });
 
@@ -616,20 +701,21 @@ function runGemGacha() {
 btnGacha.addEventListener('click', runGemGacha);
 btnLobbyGacha.addEventListener('click', runGemGacha);
 
-let battleStarted = false;
 function setScreen(mode) {
   inLobby = mode === 'lobby';
   appEl.classList.toggle('in-lobby', inLobby);
   if (inLobby) {
+    levelupModal.classList.add('hidden');
+    resultModal.classList.add('hidden');
+    runPaused = false;
     renderLobbyHero();
     renderSquadTab();
     renderArmoryTab();
     renderPrestigeTab();
   } else {
     engine.resize();
-    if (!battleStarted || engine.obstacles.length === 0) {
-      engine.spawnWave();
-      battleStarted = true;
+    if (!engine.runActive) {
+      engine.startRun();
     }
     requestAnimationFrame(() => {
       engine.resize();
@@ -874,11 +960,7 @@ btnPrestige.addEventListener('click', () => {
   if (gain > 0) {
     sfx.fever();
     showToast(`환생 완료! 메달 +${formatNum(gain)} 획득!`);
-    battleStarted = false;
-    if (!inLobby) {
-      engine.spawnWave();
-      battleStarted = true;
-    }
+    engine.runActive = false;
     refreshSynergies();
     renderSquadTab();
     renderArmoryTab();
@@ -891,11 +973,7 @@ btnHardReset.addEventListener('click', () => {
   if (!confirm('정말 세이브 데이터를 처음부터 초기화할까요?')) return;
   localStorage.removeItem('fox_blaster_save_v1');
   Object.assign(state, createInitialState());
-  battleStarted = false;
-  if (!inLobby) {
-    engine.spawnWave();
-    battleStarted = true;
-  }
+  engine.runActive = false;
   refreshSynergies();
   renderSquadTab();
   renderArmoryTab();
@@ -951,7 +1029,7 @@ preloadAllAssets().then(() => {
     const dt = lastTime === null ? 0.016 : Math.max(0, Math.min(0.05, (now - lastTime) / 1000));
     lastTime = now;
     if (!inLobby) {
-      engine.update(dt);
+      if (!runPaused) engine.update(dt);
       engine.render();
     }
     requestAnimationFrame(loop);

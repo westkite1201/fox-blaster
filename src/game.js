@@ -64,9 +64,23 @@ export class BattleEngine {
     this.shockwaves = [];
     this.shells = [];
     this.coins = [];
+    this.expGems = [];
     this.lightnings = [];
     this.floats = [];
     this.muzzles = [];
+
+    // Vampire Survivors-style playable squad leader & run state
+    this.player = { x: 180, y: 220, hp: 100, maxHp: 100, invuln: 0, facing: 1, moving: false };
+    this.keys = new Set();
+    this.dragMove = { active: false, x: 0, y: 0, startX: 0, startY: 0, moved: false };
+    this.runActive = false;
+    this.runKills = 0;
+    this.runGold = 0;
+    this.runGems = 0;
+    this.runLevel = 1;
+    this.runExp = 0;
+    this.runExpNext = 14;
+    this.runBuffs = { atk: 0, rate: 0, shots: 0, crit: 0, speed: 0, magnet: 0 };
 
     // Ambient floating HD-2D light motes / snow / petals
     this.ambient = Array.from({ length: 20 }, () => ({
@@ -82,11 +96,79 @@ export class BattleEngine {
     this.feverCharge = 0;
     this.feverTime = 0;
     this.bossTimer = 0;
-    this.bossMaxTimer = 24;
+    this.bossMaxTimer = 28;
     this.focusTargetId = null;
     this.nextObsId = 1;
 
     this._bindCanvasTap();
+  }
+
+  startRun() {
+    this.runActive = true;
+    this.state.wave = 1;
+    this.state.farmingBossLock = false;
+    this.obstacles = [];
+    this.bullets = [];
+    this.particles = [];
+    this.shockwaves = [];
+    this.shells = [];
+    this.coins = [];
+    this.expGems = [];
+    this.lightnings = [];
+    this.floats = [];
+    this.muzzles = [];
+    this.cooldowns.clear();
+    this.feverCharge = 0;
+    this.feverTime = 0;
+    this.bossTimer = 0;
+    this.marching = false;
+    this.marchTimer = 0;
+    this.runKills = 0;
+    this.runGold = 0;
+    this.runGems = 0;
+    this.runLevel = 1;
+    this.runExp = 0;
+    this.runExpNext = 14;
+    this.runBuffs = { atk: 0, rate: 0, shots: 0, crit: 0, speed: 0, magnet: 0 };
+    this.player = {
+      x: this.width * 0.32,
+      y: this.height * 0.56,
+      hp: 100,
+      maxHp: 100,
+      invuln: 0.6,
+      facing: 1,
+      moving: false,
+    };
+    this.spawnWave();
+  }
+
+  applyRunSkill(skillId) {
+    if (skillId === 'atk') this.runBuffs.atk += 0.25;
+    else if (skillId === 'rate') this.runBuffs.rate += 0.2;
+    else if (skillId === 'shots') this.runBuffs.shots += 1;
+    else if (skillId === 'crit') this.runBuffs.crit += 0.12;
+    else if (skillId === 'speed') this.runBuffs.speed += 0.2;
+    else if (skillId === 'magnet') this.runBuffs.magnet += 0.45;
+    else if (skillId === 'heal') {
+      this.player.maxHp += 15;
+      this.player.hp = Math.min(this.player.maxHp, this.player.hp + Math.ceil(this.player.maxHp * 0.4));
+    } else if (skillId === 'gold') {
+      const bonus = Math.max(40, Math.floor(getStageGoldBase(this.state.stage, this.state.wave) * 2.5));
+      this.state.gold += bonus;
+      this.runGold += bonus;
+      this.feverCharge = Math.min(100, this.feverCharge + 35);
+      this.floats.push({
+        x: this.player.x,
+        y: this.player.y - 42,
+        vy: -36,
+        text: `+${formatNum(bonus)}G!`,
+        color: '#ffd166',
+        size: 16,
+        life: 1.1,
+        maxLife: 1.1,
+      });
+    }
+    this.hooks.onHudChange();
   }
 
   resize() {
@@ -115,30 +197,64 @@ export class BattleEngine {
   }
 
   _bindCanvasTap() {
+    // Keyboard movement (WASD / Arrow keys)
+    window.addEventListener('keydown', (e) => {
+      const k = e.key.toLowerCase();
+      if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) {
+        this.keys.add(k);
+      }
+    });
+    window.addEventListener('keyup', (e) => {
+      this.keys.delete(e.key.toLowerCase());
+    });
+    window.addEventListener('blur', () => {
+      this.keys.clear();
+      this.dragMove.active = false;
+    });
+
+    // Mouse / Touch drag to steer the fox squad (quick tap still fires tap burst)
     this.canvas.addEventListener('pointerdown', (e) => {
       sfx.unlock();
       const rect = this.canvas.getBoundingClientRect();
       const x = e.clientX - rect.left;
       const y = e.clientY - rect.top;
-
-      let target = null;
-      let bestDist = 78;
-      for (const obs of this.obstacles) {
-        if (obs.hp <= 0) continue;
-        const d = Math.hypot(obs.x - x, obs.y - obs.h * 0.48 - y);
-        if (d < bestDist) {
-          bestDist = d;
-          target = obs;
-        }
-      }
-      if (target) this.focusTargetId = target.id;
-
-      this.feverCharge = Math.min(100, this.feverCharge + 3.5);
-      this._spawnTapBurst(x, y);
-      if (this.obstacles.length > 0) {
-        this._fireTapVolley(target || this.obstacles[0]);
+      this.dragMove = { active: true, x, y, startX: x, startY: y, moved: false };
+      this.canvas.setPointerCapture?.(e.pointerId);
+    });
+    this.canvas.addEventListener('pointermove', (e) => {
+      if (!this.dragMove.active) return;
+      const rect = this.canvas.getBoundingClientRect();
+      this.dragMove.x = e.clientX - rect.left;
+      this.dragMove.y = e.clientY - rect.top;
+      if (Math.hypot(this.dragMove.x - this.dragMove.startX, this.dragMove.y - this.dragMove.startY) > 10) {
+        this.dragMove.moved = true;
       }
     });
+    const endDrag = () => {
+      if (!this.dragMove.active) return;
+      const wasTap = !this.dragMove.moved;
+      const x = this.dragMove.x;
+      const y = this.dragMove.y;
+      this.dragMove.active = false;
+      if (wasTap && this.runActive) {
+        let target = null;
+        let bestDist = 78;
+        for (const obs of this.obstacles) {
+          if (obs.hp <= 0) continue;
+          const d = Math.hypot(obs.x - x, obs.y - obs.h * 0.48 - y);
+          if (d < bestDist) {
+            bestDist = d;
+            target = obs;
+          }
+        }
+        if (target) this.focusTargetId = target.id;
+        this.feverCharge = Math.min(100, this.feverCharge + 3.5);
+        this._spawnTapBurst(x, y);
+        if (this.obstacles.length > 0) this._fireTapVolley(target || this.obstacles[0]);
+      }
+    };
+    this.canvas.addEventListener('pointerup', endDrag);
+    this.canvas.addEventListener('pointercancel', endDrag);
   }
 
   _spawnTapBurst(x, y) {
@@ -208,6 +324,14 @@ export class BattleEngine {
       return spr ? { w: spr.width * PX, h: spr.height * PX } : { w: 32, h: 36 };
     };
 
+    const spawnEdgePos = () => {
+      const r = Math.random();
+      if (r < 0.52) return { x: W + 18 + Math.random() * 80, y: H * (0.20 + Math.random() * 0.66) };
+      if (r < 0.72) return { x: W * (0.20 + Math.random() * 0.75), y: H * 0.16 - 10 - Math.random() * 35 };
+      if (r < 0.92) return { x: W * (0.20 + Math.random() * 0.75), y: H * 0.94 + Math.random() * 35 };
+      return { x: -24 - Math.random() * 40, y: H * (0.22 + Math.random() * 0.62) };
+    };
+
     if (isBoss) {
       const b = biome.boss;
       this.bossTimer = this.bossMaxTimer;
@@ -220,39 +344,39 @@ export class BattleEngine {
         isBoss: true,
         isTreasure: false,
         x: W + 30,
-        targetX: W * 0.68,
-        y: H * 0.56,
+        y: H * 0.54,
         speed: 24,
         w,
         h,
         hp,
         maxHp: hp,
         gold: Math.floor(baseGold * b.goldMult),
+        exp: 24,
         flash: 0,
         wobble: 0,
         phase: Math.random() * 6,
       });
-      // a few minions tag along with the boss
       const pool = biome.obstacles.filter((o) => !o.isTreasure);
-      for (let i = 0; i < 5; i++) {
+      for (let i = 0; i < 6; i++) {
         const def = pool[i % pool.length];
         const sz = sizeOf(def.kind);
-        const mhp = Math.floor(baseHp * def.hpMult * 0.5);
+        const mhp = Math.floor(baseHp * def.hpMult * 0.45);
+        const sp = spawnEdgePos();
         this.obstacles.push({
           id: this.nextObsId++,
           kind: def.kind,
           name: def.name,
           isBoss: false,
           isTreasure: false,
-          x: W + 24 + Math.random() * 110,
-          targetX: W * (0.50 + Math.random() * 0.18),
-          y: H * (0.24 + i * 0.14),
-          speed: 28 + Math.random() * 16,
+          x: sp.x,
+          y: sp.y,
+          speed: 30 + Math.random() * 14,
           w: sz.w,
           h: sz.h,
           hp: mhp,
           maxHp: mhp,
           gold: Math.max(3, Math.floor(baseGold * def.goldMult * 0.15)),
+          exp: 4,
           flash: 0,
           wobble: 0,
           phase: Math.random() * 6,
@@ -260,8 +384,7 @@ export class BattleEngine {
       }
     } else {
       this.bossTimer = 0;
-      // Survivor-style horde marching from right to left
-      const count = 9 + Math.min(12, this.state.stage * 2 + this.state.wave);
+      const count = 9 + Math.min(14, this.state.stage * 2 + this.state.wave * 2);
       const hpScale = 5 / count;
       const pool = biome.obstacles.filter((o) => !o.isTreasure);
       for (let i = 0; i < count; i++) {
@@ -270,40 +393,45 @@ export class BattleEngine {
           ? biome.obstacles.find((o) => o.isTreasure) || pool[0]
           : pool[Math.floor(Math.random() * pool.length)];
         const { w, h } = sizeOf(def.kind);
-        const hp = Math.floor(baseHp * def.hpMult * hpScale * (0.85 + Math.random() * 0.3) * (def.isTreasure ? 2.5 : 1));
+        const hp = Math.floor(baseHp * def.hpMult * hpScale * (0.85 + Math.random() * 0.3) * (def.isTreasure ? 2.2 : 1));
+        const sp = spawnEdgePos();
         this.obstacles.push({
           id: this.nextObsId++,
           kind: def.kind,
           name: def.name,
           isBoss: false,
           isTreasure: !!def.isTreasure,
-          x: W + 18 + Math.random() * W * 0.38,
-          targetX: W * (0.44 + Math.random() * 0.38),
-          y: H * (0.24 + Math.random() * 0.60),
-          speed: def.isTreasure ? 20 : 28 + Math.random() * 24,
+          x: sp.x,
+          y: sp.y,
+          speed: def.isTreasure ? 18 : 26 + Math.random() * 18,
           w,
           h,
           hp,
           maxHp: hp,
           gold: Math.max(5, Math.floor((baseGold * def.goldMult) / count * 1.45)),
+          exp: def.isTreasure ? 10 : 4,
           flash: 0,
           wobble: 0,
           phase: Math.random() * 6,
         });
       }
 
-      // 총잡이 고양이-style: breakable trees / rocks (and sometimes a diamond tree) on the path
+      // Breakable trees / rocks / diamond tree scattered on the arena (away from player)
       const monHp = baseHp * hpScale;
       const monGold = Math.max(5, (baseGold / count) * 1.45);
       const kinds = [];
-      const nStatic = 2 + Math.floor(Math.random() * 3);
+      const nStatic = 2 + Math.floor(Math.random() * 2);
       for (let i = 0; i < nStatic; i++) kinds.push(Math.random() < 0.6 ? 'tree' : 'rock');
-      if (Math.random() < 0.34) kinds.push('gemtree');
+      if (Math.random() < 0.38) kinds.push('gemtree');
       kinds.forEach((kind, i) => {
         const def = MAP_OBSTACLES[kind];
         const { w, h } = sizeOf(kind);
         const hp = Math.floor(monHp * def.hpMult);
-        const lane = (i + 0.5) / kinds.length;
+        let ox = W * (0.48 + Math.random() * 0.42);
+        let oy = H * (0.24 + ((i + 0.5) / kinds.length) * 0.58);
+        if (Math.hypot(ox - this.player.x, oy - this.player.y) < 110) {
+          ox = this.player.x > W * 0.5 ? W * 0.22 : W * 0.78;
+        }
         this.obstacles.push({
           id: this.nextObsId++,
           kind,
@@ -312,15 +440,15 @@ export class BattleEngine {
           isTreasure: false,
           isStatic: true,
           gems: def.gems ? 2 + Math.floor(this.state.stage / 3) : 0,
-          x: W + 40 + Math.random() * W * 0.25,
-          targetX: W * (0.5 + Math.random() * 0.34),
-          y: H * (0.26 + lane * 0.56),
-          speed: 155,
+          x: ox,
+          y: oy,
+          speed: 0,
           w,
           h,
           hp,
           maxHp: hp,
           gold: Math.floor(monGold * def.goldMult),
+          exp: def.gems ? 8 : 3,
           flash: 0,
           wobble: 0,
           phase: 0,
@@ -352,13 +480,57 @@ export class BattleEngine {
   }
 
   _foxScreenPos(fox) {
+    const active = this._getActiveFoxes();
+    const idx = Math.max(0, active.findIndex((f) => f.id === fox.id));
+    const offsets = [
+      { x: 0, y: 0 },
+      { x: -28 * this.player.facing, y: -22 },
+      { x: -28 * this.player.facing, y: 22 },
+      { x: -50 * this.player.facing, y: 0 },
+    ];
+    const off = offsets[idx] || { x: 0, y: 0 };
     return {
-      x: this.width * fox.slotPos.x,
-      y: this.height * fox.slotPos.y,
+      x: Math.max(22, Math.min(this.width - 22, this.player.x + off.x)),
+      y: Math.max(this.height * 0.20, Math.min(this.height * 0.90, this.player.y + off.y)),
     };
   }
 
+  _finishRun(victory, reason = '') {
+    if (!this.runActive) return;
+    this.runActive = false;
+    this.keys.clear();
+    this.dragMove.active = false;
+    const stageCleared = this.state.stage;
+    let bonusGold = 0;
+    let bonusGems = 0;
+    if (victory) {
+      bonusGold = Math.floor(getStageGoldBase(stageCleared, 5) * 4);
+      bonusGems = 8 + stageCleared * 2;
+      this.state.gold += bonusGold;
+      this.state.gems = (this.state.gems || 0) + bonusGems;
+      this.state.stage += 1;
+      this.state.wave = 1;
+      if (this.state.stage > this.state.maxStage) this.state.maxStage = this.state.stage;
+      sfx.fever();
+    } else {
+      sfx.breakObs(true);
+    }
+    this.hooks.onHudChange();
+    this.hooks.onRunEnd?.({
+      victory,
+      reason,
+      stage: stageCleared,
+      runKills: this.runKills,
+      runGold: this.runGold,
+      runGems: this.runGems,
+      bonusGold,
+      bonusGems,
+      runLevel: this.runLevel,
+    });
+  }
+
   update(dt) {
+    if (!this.runActive) return;
     dt = Math.max(0, Math.min(dt, 0.05));
     this.time += dt;
 
@@ -373,6 +545,35 @@ export class BattleEngine {
       }
     }
 
+    // ── Player WASD / Arrow / Pointer-Drag movement ──
+    let mx = 0;
+    let my = 0;
+    if (this.keys.has('a') || this.keys.has('arrowleft')) mx -= 1;
+    if (this.keys.has('d') || this.keys.has('arrowright')) mx += 1;
+    if (this.keys.has('w') || this.keys.has('arrowup')) my -= 1;
+    if (this.keys.has('s') || this.keys.has('arrowdown')) my += 1;
+    if (mx === 0 && my === 0 && this.dragMove.active && this.dragMove.moved) {
+      const dx = this.dragMove.x - this.player.x;
+      const dy = this.dragMove.y - this.player.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist > 8) {
+        mx = dx / dist;
+        my = dy / dist;
+      }
+    }
+    const moveMag = Math.hypot(mx, my);
+    if (moveMag > 0.01) {
+      const speed = 138 * (1 + this.runBuffs.speed);
+      this.player.x = Math.max(26, Math.min(this.width - 26, this.player.x + (mx / moveMag) * speed * dt));
+      this.player.y = Math.max(this.height * 0.22, Math.min(this.height * 0.88, this.player.y + (my / moveMag) * speed * dt));
+      if (Math.abs(mx) > 0.1) this.player.facing = mx > 0 ? 1 : -1;
+      this.player.moving = true;
+      this.scrollX += (mx / moveMag) * 28 * dt;
+    } else {
+      this.player.moving = false;
+    }
+    if (this.player.invuln > 0) this.player.invuln = Math.max(0, this.player.invuln - dt);
+
     if (this.feverTime > 0) {
       this.feverTime = Math.max(0, this.feverTime - dt);
     } else if (this.feverCharge >= 100) {
@@ -382,39 +583,116 @@ export class BattleEngine {
     if (this.shake > 0) this.shake = Math.max(0, this.shake - dt * 26);
 
     if (this.marching) {
-      this.scrollX += 155 * dt;
+      this.scrollX += 145 * dt;
       this.marchTimer -= dt;
       if (this.marchTimer <= 0) {
         this.marching = false;
         this.spawnWave();
         this.hooks.onHudChange();
       }
-    } else {
-      this.scrollX += 12 * dt;
     }
 
+    // ── Enemy chase AI + contact damage ──
     let anyInRange = false;
-    for (const obs of this.obstacles) {
-      if (obs.x > obs.targetX) {
-        const sp = obs.x > this.width - 18 ? 220 : obs.speed || 32;
-        obs.x = Math.max(obs.targetX, obs.x - sp * dt);
+    for (let i = 0; i < this.obstacles.length; i++) {
+      const obs = this.obstacles[i];
+      if (!obs.isStatic) {
+        const dx = this.player.x - obs.x;
+        const dy = this.player.y - obs.y;
+        const dist = Math.hypot(dx, dy) || 1;
+        const sp = obs.speed || 28;
+        obs.x += (dx / dist) * sp * dt;
+        obs.y += (dy / dist) * sp * dt;
         obs.moving = true;
+
+        // Soft separation so horde spreads into a real swarm
+        for (let j = i + 1; j < this.obstacles.length; j++) {
+          const o2 = this.obstacles[j];
+          if (o2.isStatic) continue;
+          const sx = obs.x - o2.x;
+          const sy = obs.y - o2.y;
+          const sd = Math.hypot(sx, sy);
+          const minD = (obs.w + o2.w) * 0.34;
+          if (sd > 0.1 && sd < minD) {
+            const push = (minD - sd) * 2.5 * dt;
+            obs.x += (sx / sd) * push;
+            obs.y += (sy / sd) * push;
+            o2.x -= (sx / sd) * push;
+            o2.y -= (sy / sd) * push;
+          }
+        }
+
+        // Contact damage against player
+        const hitR = obs.isBoss ? 30 : 20;
+        if (dist < hitR && this.player.invuln <= 0) {
+          const dmg = obs.isBoss ? 22 : 10;
+          this.player.hp = Math.max(0, this.player.hp - dmg);
+          this.player.invuln = 0.75;
+          this.shake = Math.max(this.shake, 7);
+          obs.x -= (dx / dist) * 26;
+          obs.y -= (dy / dist) * 18;
+          sfx.hit(true);
+          this.floats.push({
+            x: this.player.x,
+            y: this.player.y - 36,
+            vy: -36,
+            text: `-${dmg}`,
+            color: '#ff4d6d',
+            size: 16,
+            life: 0.75,
+            maxLife: 0.75,
+          });
+          if (this.player.hp <= 0) {
+            this._finishRun(false, 'hp');
+            return;
+          }
+        }
       } else {
         obs.moving = false;
       }
-      if (obs.x < this.width - 4) anyInRange = true;
+
+      if (obs.x > -20 && obs.x < this.width + 20 && obs.y > -20 && obs.y < this.height + 20) {
+        anyInRange = true;
+      }
       if (obs.flash > 0) obs.flash = Math.max(0, obs.flash - dt);
       if (obs.wobble > 0) obs.wobble = Math.max(0, obs.wobble - dt * 11);
+    }
+
+    // ── EXP Gems magnet pickup & level-up ──
+    const magnetR = 92 * (1 + this.runBuffs.magnet);
+    for (let i = this.expGems.length - 1; i >= 0; i--) {
+      const g = this.expGems[i];
+      g.age += dt;
+      const dx = this.player.x - g.x;
+      const dy = this.player.y - 14 - g.y;
+      const dist = Math.hypot(dx, dy) || 1;
+      if (dist < magnetR || g.pulling) {
+        g.pulling = true;
+        const pullSp = 280 + g.age * 120;
+        g.x += (dx / dist) * pullSp * dt;
+        g.y += (dy / dist) * pullSp * dt;
+      }
+      if (dist < 16) {
+        this.expGems.splice(i, 1);
+        this.runExp += g.val;
+        sfx.coin();
+        if (this.runExp >= this.runExpNext) {
+          this.runExp -= this.runExpNext;
+          this.runLevel += 1;
+          this.runExpNext = Math.floor(14 * Math.pow(1.38, this.runLevel - 1));
+          sfx.merge(6);
+          this.hooks.onLevelUp?.(this.runLevel);
+          return;
+        }
+      }
     }
 
     if (this.bossTimer > 0 && !this.marching) {
       this.bossTimer -= dt;
       if (this.bossTimer <= 0 && this.obstacles.some((o) => o.isBoss && o.hp > 0)) {
         this.bossTimer = 0;
-        this.state.farmingBossLock = true;
-        this.state.wave = 4;
-        this.hooks.onBossFail();
-        this.spawnWave();
+        this._finishRun(false, 'timeout');
+        return;
       }
     }
 
@@ -441,9 +719,16 @@ export class BattleEngine {
       const focused = this.obstacles.find((o) => o.id === this.focusTargetId && o.hp > 0);
       if (focused) return focused;
     }
-    let best = this.obstacles[0];
+    let best = null;
+    let bestScore = Infinity;
     for (const o of this.obstacles) {
-      if (o.x < best.x) best = o;
+      const d = Math.hypot(o.x - this.player.x, o.y - this.player.y);
+      // Slightly prefer active chasers over static trees when close
+      const score = o.isStatic ? d + 55 : d;
+      if (score < bestScore) {
+        bestScore = score;
+        best = o;
+      }
     }
     return best;
   }
@@ -451,10 +736,12 @@ export class BattleEngine {
   _updateShooting(dt) {
     const foxes = this._getActiveFoxes();
     const feverMult = this.feverTime > 0 ? 2.2 : 1.0;
+    const rateMult = 1 + this.runBuffs.rate;
+    const dmgMult = 1 + this.runBuffs.atk;
     const specs = Array.from(this.synergies.weaponSpecs.values());
 
     specs.forEach((spec, idx) => {
-      const cd = (this.cooldowns.get(spec.cellIdx) || 0) - dt * feverMult;
+      const cd = (this.cooldowns.get(spec.cellIdx) || 0) - dt * feverMult * rateMult;
       if (cd > 0) {
         this.cooldowns.set(spec.cellIdx, cd);
         return;
@@ -474,7 +761,7 @@ export class BattleEngine {
       const aimY = target.y - target.h * 0.46;
       const baseAngle = Math.atan2(aimY - startY, aimX - startX);
 
-      const shots = spec.shots + (this.feverTime > 0 ? 1 : 0);
+      const shots = spec.shots + this.runBuffs.shots + (this.feverTime > 0 ? 1 : 0);
       for (let s = 0; s < shots; s++) {
         const t = shots === 1 ? 0 : s / (shots - 1) - 0.5;
         const angle = baseAngle + t * spec.spread + (Math.random() - 0.5) * 0.025;
@@ -488,13 +775,13 @@ export class BattleEngine {
           py: startY,
           vx: Math.cos(angle) * speed,
           vy: Math.sin(angle) * speed,
-          damage: spec.damage,
+          damage: spec.damage * dmgMult,
           color: rainbow || (spec.foxfire ? '#ff7b54' : spec.base.color),
           glow: rainbow ? '#ffffff' : spec.base.glow,
           style: spec.base.bulletStyle,
           splash: spec.splash,
           pierce: spec.pierce,
-          critBonus: spec.critBonus || 0,
+          critBonus: (spec.critBonus || 0) + this.runBuffs.crit,
           hitIds: new Set(),
           chainCount: spec.chainCount,
           foxfire: spec.foxfire,
@@ -505,14 +792,14 @@ export class BattleEngine {
       }
 
       this.foxRecoil.set(fox.id, Math.max(this.foxRecoil.get(fox.id) || 0, spec.base.recoil));
-      this.muzzles.push({ x: startX + 3, y: startY, color: spec.base.color, glow: spec.base.glow, life: 0.075, maxLife: 0.075 });
+      this.muzzles.push({ x: startX + 3 * this.player.facing, y: startY, color: spec.base.color, glow: spec.base.glow, life: 0.075, maxLife: 0.075 });
 
       if (this.shells.length < 34) {
         this.shells.push({
-          x: fpos.x + 14,
+          x: fpos.x + 10 * this.player.facing,
           y: fpos.y - 4,
           z: 22,
-          vx: -38 - Math.random() * 35,
+          vx: (-38 - Math.random() * 35) * this.player.facing,
           vy: (Math.random() - 0.5) * 20,
           vz: 85 + Math.random() * 45,
           life: 0.72,
@@ -707,9 +994,26 @@ export class BattleEngine {
     const earned = Math.max(2, Math.floor(obs.gold * goldMult));
     this.state.gold += earned;
     this.state.totalKills += 1;
+    this.runKills += 1;
+    this.runGold += earned;
 
     if (this.feverTime <= 0) {
       this.feverCharge = Math.min(100, this.feverCharge + (obs.isBoss ? 40 : 12));
+    }
+
+    // Drop Vampire Survivors EXP gems on the ground
+    const expTotal = obs.exp || 4;
+    const gemDrops = obs.isBoss ? 8 : obs.isTreasure ? 3 : 1;
+    const perGem = Math.max(2, Math.ceil(expTotal / gemDrops));
+    for (let i = 0; i < gemDrops; i++) {
+      this.expGems.push({
+        x: obs.x + (Math.random() - 0.5) * 28,
+        y: obs.y - 6 + (Math.random() - 0.5) * 18,
+        val: perGem,
+        big: obs.isBoss || obs.isTreasure || perGem >= 6,
+        age: 0,
+        pulling: false,
+      });
     }
 
     this.shake = Math.max(this.shake, obs.isBoss ? 10 : 4.5);
@@ -774,6 +1078,7 @@ export class BattleEngine {
     const gems = (obs.gems || 0) + (obs.isBoss ? 10 : 0);
     if (gems > 0) {
       this.state.gems = (this.state.gems || 0) + gems;
+      this.runGems += gems;
       for (let i = 0; i < Math.min(6, gems); i++) {
         this.coins.push({
           x: obs.x,
@@ -803,24 +1108,15 @@ export class BattleEngine {
   }
 
   _onWaveCleared() {
-    if (this.state.farmingBossLock) {
-      this.marching = true;
-      this.marchTimer = 0.65;
-      return;
-    }
-
+    for (const g of this.expGems) g.pulling = true;
     if (this.state.wave < 5) {
       this.state.wave += 1;
+      this.marching = true;
+      this.marchTimer = 0.7;
+      this.hooks.onHudChange();
     } else {
-      this.state.stage += 1;
-      this.state.wave = 1;
-      if (this.state.stage > this.state.maxStage) this.state.maxStage = this.state.stage;
-      this.hooks.onWaveClear(this.state.stage);
+      this._finishRun(true, 'clear');
     }
-
-    this.marching = true;
-    this.marchTimer = 0.85;
-    this.hooks.onHudChange();
   }
 
   _updateEffects(dt) {
@@ -1059,6 +1355,21 @@ export class BattleEngine {
     }
     ctx.globalAlpha = 1;
 
+    // 7b. Vampire Survivors EXP Gems on the ground
+    for (const g of this.expGems) {
+      const gx = snap(g.x);
+      const bob = Math.sin(this.time * 6 + g.x * 0.2) > 0 ? PX : 0;
+      const gy = snap(g.y - bob);
+      const col = g.big ? '#5ef0ff' : '#58f287';
+      ctx.fillStyle = OUTLINE;
+      ctx.fillRect(gx - PX * 2, gy - PX, PX * 4, PX * 2);
+      ctx.fillRect(gx - PX, gy - PX * 2, PX * 2, PX * 4);
+      ctx.fillStyle = col;
+      ctx.fillRect(gx - PX, gy - PX, PX * 2, PX * 2);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(gx - PX, gy - PX, PX, PX);
+    }
+
     // 8. Bouncing Shiny Gold Coins
     for (const c of this.coins) {
       // Pixel coin (5x5 art px) that flips between face and edge
@@ -1156,7 +1467,7 @@ export class BattleEngine {
   _muzzlePos(fox) {
     const pos = this._foxScreenPos(fox);
     const { dw, dh } = this._foxDrawSize(fox);
-    return { x: pos.x + dw * 0.48, y: pos.y - dh * 0.30 };
+    return { x: pos.x + dw * 0.48 * this.player.facing, y: pos.y - dh * 0.30 };
   }
 
   _drawField(ctx, W, H, biome) {
@@ -1300,7 +1611,8 @@ export class BattleEngine {
 
   _drawFox(ctx, fox, pos, weapon, idx) {
     const spr = getAsset(fox.spriteKey);
-    const walk = this.marching
+    const isMoving = this.marching || this.player.moving;
+    const walk = isMoving
       ? (Math.sin(this.time * 14 + idx * 1.6) > 0 ? PX * 2 : 0)
       : (Math.sin(this.time * 4 + idx * 1.7) > 0 ? PX : 0);
     const recoil = this.foxRecoil.get(fox.id) || 0;
@@ -1310,11 +1622,15 @@ export class BattleEngine {
     ctx.fillStyle = 'rgba(20, 16, 30, 0.28)';
     ctx.fillRect(snap(pos.x - dw * 0.34), snap(pos.y - PX * 2), snap(dw * 0.68), PX * 2);
 
-    if (spr) {
-      const x0 = snap(pos.x - dw * 0.5 - recoil * 0.5);
+    const blink = idx === 0 && this.player.invuln > 0 && Math.floor(this.time * 18) % 2 === 0;
+    if (spr && !blink) {
+      ctx.save();
+      const cx = snap(pos.x - recoil * 0.5 * this.player.facing);
+      ctx.translate(cx, 0);
+      if (this.player.facing < 0) ctx.scale(-1, 1);
+      const x0 = snap(-dw * 0.5);
       const y0 = snap(pos.y - dh - walk);
-      if (this.marching) {
-        // 2-frame walk: body bobs, the bottom 3 art rows (legs) shuffle back and forth
+      if (isMoving) {
         const legRows = 3;
         const sh = spr.height - legRows;
         const legX = Math.sin(this.time * 14 + idx * 1.6) > 0 ? PX : -PX;
@@ -1323,6 +1639,22 @@ export class BattleEngine {
       } else {
         ctx.drawImage(spr, x0, y0, dw, dh);
       }
+      ctx.restore();
+    }
+
+    // Player HP bar directly beneath the squad leader
+    if (idx === 0) {
+      const bw = 42;
+      const bh = 4;
+      const bx = snap(pos.x - bw / 2);
+      const by = snap(pos.y + 4);
+      const hpRatio = Math.max(0, Math.min(1, this.player.hp / Math.max(1, this.player.maxHp)));
+      ctx.fillStyle = OUTLINE;
+      ctx.fillRect(bx - PX, by - PX, bw + PX * 2, bh + PX * 2);
+      ctx.fillStyle = '#262136';
+      ctx.fillRect(bx, by, bw, bh);
+      ctx.fillStyle = hpRatio > 0.5 ? '#58f287' : hpRatio > 0.25 ? '#ffd84a' : '#ff4d6d';
+      ctx.fillRect(bx, by, snap(bw * hpRatio), bh);
     }
   }
 
@@ -1388,12 +1720,31 @@ export class BattleEngine {
   _drawCanvasOverlays(ctx, W, H) {
     ctx.textAlign = 'center';
 
-    // Square pixel Boss Timer Banner (top center)
+    // Top full-width Vampire Survivors EXP Bar
+    const expH = 12;
+    const expRatio = Math.max(0, Math.min(1, this.runExp / Math.max(1, this.runExpNext)));
+    ctx.fillStyle = OUTLINE;
+    ctx.fillRect(0, 0, W, expH + 2);
+    ctx.fillStyle = '#1b172c';
+    ctx.fillRect(0, 0, W, expH);
+    ctx.fillStyle = '#38d9f5';
+    ctx.fillRect(0, 0, Math.floor(W * expRatio), expH);
+    ctx.fillStyle = 'rgba(255,255,255,0.32)';
+    ctx.fillRect(0, 0, Math.floor(W * expRatio), 3);
+    ctx.font = `bold 9px ${FONT}`;
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = OUTLINE;
+    const lvLabel = `LV.${this.runLevel}  EXP ${this.runExp}/${this.runExpNext}`;
+    ctx.strokeText(lvLabel, W / 2, 10);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(lvLabel, W / 2, 10);
+
+    // Square pixel Boss Timer Banner (top center, below EXP bar)
     if (this.bossTimer > 0) {
       const bw = 180;
       const bh = 22;
       const bx = Math.floor((W - bw) / 2);
-      const by = 8;
+      const by = 20;
       ctx.fillStyle = OUTLINE;
       ctx.fillRect(bx - 2, by - 2, bw + 4, bh + 4);
       ctx.fillStyle = '#262136';
@@ -1412,11 +1763,11 @@ export class BattleEngine {
       ctx.fillText(label, W / 2, by + 15);
     }
 
-    // Square pixel Fever Gauge (top-left)
+    // Square pixel Fever Gauge (top-left, below EXP bar)
     const fw = 104;
     const fh = 16;
     const fx = 10;
-    const fy = 10;
+    const fy = 20;
     const ratio = Math.min(1, this.feverTime > 0 ? this.feverTime / 8.0 : this.feverCharge / 100);
     ctx.fillStyle = OUTLINE;
     ctx.fillRect(fx - 2, fy - 2, fw + 4, fh + 4);

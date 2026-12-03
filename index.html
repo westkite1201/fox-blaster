@@ -140,11 +140,7 @@
         <span class="wp-step wp-boss">👑</span>
       </div>
       <div id="toast-layer" class="toast-layer"></div>
-      <div id="quick-upg" class="quick-upg">
-        <button class="quick-btn q-atk" data-quick="atk"><span class="q-name">POWER</span><span class="q-lv">Lv.0</span><span class="q-cost">50</span></button>
-        <button class="quick-btn q-rate" data-quick="rate"><span class="q-name">SPEED</span><span class="q-lv">Lv.0</span><span class="q-cost">80</span></button>
-        <button class="quick-btn q-gold" data-quick="gold"><span class="q-name">MONEY</span><span class="q-lv">Lv.0</span><span class="q-cost">65</span></button>
-      </div>
+      <div class="move-hint">WASD / 방향키 / 드래그로 이동 · 자동 사격</div>
     </section>
 
     <main class="lower-panel">
@@ -201,6 +197,32 @@
       <div class="modal-title">🦊 오프라인 방치 보상!</div>
       <p id="offline-msg" class="modal-text"></p>
       <button id="btn-offline-ok" class="action-btn weapon-btn">보상 받기!</button>
+    </div>
+  </div>
+
+  <!-- Level-Up 3-Choice Skill Modal (Vampire Survivors-style) -->
+  <div id="levelup-modal" class="modal hidden">
+    <div class="modal-card levelup-card">
+      <div id="levelup-title" class="modal-title">⬆️ LEVEL UP! Lv.2</div>
+      <p class="modal-text">이번 판에 적용할 스킬을 1개 선택하세요!</p>
+      <div id="skill-choices" class="skill-choices"></div>
+    </div>
+  </div>
+
+  <!-- Run Result Modal (Stage Clear / Defeat) -->
+  <div id="result-modal" class="modal hidden">
+    <div class="modal-card result-card">
+      <div id="result-title" class="modal-title">🎉 STAGE CLEAR!</div>
+      <p id="result-sub" class="modal-text"></p>
+      <div id="result-stats" class="result-stats"></div>
+      <div class="result-actions">
+        <button id="btn-result-next" class="action-btn play-btn result-btn">
+          <span class="btn-title">▶ 다음 스테이지</span>
+        </button>
+        <button id="btn-result-lobby" class="action-btn result-lobby-btn">
+          <span class="btn-title">🏠 로비로 (강화)</span>
+        </button>
+      </div>
     </div>
   </div>
 
