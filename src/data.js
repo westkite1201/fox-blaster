@@ -370,6 +370,39 @@ export function getChipSummonCost(count) {
   return Math.floor(55 * Math.pow(1.36, count));
 }
 
+// ── Slot machine (Slotbound-style) ─────────────────────────────
+// 3x3 reels. Matching lines (rows / cols / diagonals) upgrade the reward.
+export const SLOT_SYMBOLS = [
+  { id: 'gun', weight: 34, label: '무기' },
+  { id: 'split', weight: 9, label: '멀티샷', chip: true },
+  { id: 'foxfire', weight: 9, label: '폭발탄', chip: true },
+  { id: 'chain', weight: 9, label: '전격탄', chip: true },
+  { id: 'haste', weight: 9, label: '속사', chip: true },
+  { id: 'coin', weight: 22, label: '골드' },
+  { id: 'star', weight: 6, label: '프리즘' },
+];
+
+export const SLOT_LINES = [
+  [0, 1, 2], [3, 4, 5], [6, 7, 8],
+  [0, 3, 6], [1, 4, 7], [2, 5, 8],
+  [0, 4, 8], [2, 4, 6],
+];
+
+export function getSlotSpinCost(count) {
+  return Math.floor(getWeaponSummonCost(count) * 1.4);
+}
+
+// Random option rolled on every slot-spawned weapon
+export const WEAPON_OPTIONS = {
+  dmg: { tag: '공', name: '공격력', color: '#ff6b6b', min: 0.15, max: 0.4, fmt: (v) => `+${Math.round(v * 100)}%` },
+  rate: { tag: '속', name: '연사', color: '#4ce098', min: 0.1, max: 0.3, fmt: (v) => `+${Math.round(v * 100)}%` },
+  crit: { tag: '치', name: '치명', color: '#ffd94a', min: 0.05, max: 0.15, fmt: (v) => `+${Math.round(v * 100)}%` },
+  shots: { tag: '탄', name: '탄수', color: '#4cc9f0', min: 1, max: 1, fmt: (v) => `+${v}` },
+};
+
+// Absorb: feeding a lower-tier weapon into a higher one grants permanent power
+export const ABSORB_DMG_PER_TIER = 0.08;
+
 export function getUpgradeCost(upg, level) {
   return Math.floor(upg.baseCost * Math.pow(upg.costScale, level));
 }

@@ -19,6 +19,8 @@ const ASSET_MANIFEST = {
   chip_foxfire: './assets/chip_foxfire.png',
   chip_chain: './assets/chip_chain.png',
   chip_haste: './assets/chip_haste.png',
+  slot_coin: './assets/slot_coin.png',
+  slot_star: './assets/slot_star.png',
   obs_zombie: './assets/obs_zombie.png',
   obs_slime: './assets/obs_slime.png',
   obs_skeleton: './assets/obs_skeleton.png',

@@ -7,13 +7,14 @@ import {
   FOXES,
   GOLD_UPGRADES,
   PRESTIGE_UPGRADES,
+  SLOT_SYMBOLS,
   WEAPONS,
+  WEAPON_OPTIONS,
   calcPrestigeOrbs,
   formatNum,
   getBiomeForStage,
-  getChipSummonCost,
+  getSlotSpinCost,
   getUpgradeCost,
-  getWeaponSummonCost,
 } from './data.js';
 import { BattleEngine } from './game.js';
 import { getAssetURL, preloadAllAssets } from './sprites.js';
@@ -23,19 +24,26 @@ import {
   buyPrestigeUpgrade,
   computeBoardSynergies,
   createInitialState,
+  getBaseTier,
   loadState,
   moveOrMergeCell,
   performPrestige,
   saveState,
   sellCell,
-  summonChip,
-  summonWeapon,
+  spinSlot,
   tryAutoMergeOnce,
 } from './state.js';
 
 function getWeaponIconURL(tier) {
   const w = WEAPONS[Math.min(WEAPONS.length - 1, tier - 1)];
   return getAssetURL(w.spriteKey);
+}
+
+function getSymbolIconURL(sym) {
+  if (sym === 'gun') return getWeaponIconURL(getBaseTier(state));
+  if (sym === 'coin') return getAssetURL('slot_coin');
+  if (sym === 'star') return getAssetURL('slot_star');
+  return getAssetURL(CHIPS[sym].spriteKey);
 }
 
 function getChipIconURL(chipId) {
@@ -63,10 +71,11 @@ const mergeGridEl = document.getElementById('merge-grid');
 const synergySvg = document.getElementById('synergy-svg');
 const boardHint = document.getElementById('board-hint');
 const btnAutoMerge = document.getElementById('btn-automerge');
-const btnSummonWeapon = document.getElementById('btn-summon-weapon');
-const btnSummonChip = document.getElementById('btn-summon-chip');
-const costWeaponEl = document.getElementById('cost-weapon');
-const costChipEl = document.getElementById('cost-chip');
+const btnSpin = document.getElementById('btn-spin');
+const costSpinEl = document.getElementById('cost-spin');
+const slotResultEl = document.getElementById('slot-result');
+const reelEls = Array.from(document.querySelectorAll('#slot-grid .reel'));
+let spinning = false;
 const trashZone = document.getElementById('trash-zone');
 const dragGhost = document.getElementById('drag-ghost');
 
@@ -126,14 +135,11 @@ function updateHudAndButtons() {
 
   btnRetryBoss.classList.toggle('hidden', !state.farmingBossLock);
 
-  const wCost = getWeaponSummonCost(state.weaponSummons);
-  const cCost = getChipSummonCost(state.chipSummons);
+  const sCost = getSlotSpinCost(state.weaponSummons);
   const hasSpace = state.board.some((c) => c === null);
 
-  costWeaponEl.textContent = `${formatNum(wCost)} G`;
-  costChipEl.textContent = `${formatNum(cCost)} G`;
-  btnSummonWeapon.disabled = state.gold < wCost || !hasSpace;
-  btnSummonChip.disabled = state.gold < cCost || !hasSpace;
+  costSpinEl.textContent = hasSpace ? `${formatNum(sCost)} G` : '보드 가득';
+  btnSpin.disabled = spinning || state.gold < sCost || !hasSpace;
 
   const autoUnlocked = (state.prestigeUpgrades.autoMerge || 0) > 0;
   btnAutoMerge.classList.toggle('hidden', !autoUnlocked);
@@ -196,6 +202,26 @@ function renderBoard(popSlot = -1) {
       label.className = 'cell-label';
       label.textContent = spec && spec.shots > 1 ? `${w.short} ×${spec.shots}` : w.short;
       el.appendChild(label);
+
+      if (item.opt || item.power) {
+        const row = document.createElement('div');
+        row.className = 'cell-tags';
+        if (item.opt && WEAPON_OPTIONS[item.opt.kind]) {
+          const od = WEAPON_OPTIONS[item.opt.kind];
+          const tag = document.createElement('span');
+          tag.className = 'cell-opt';
+          tag.style.background = od.color;
+          tag.textContent = `${od.tag}${od.fmt(item.opt.val)}`;
+          row.appendChild(tag);
+        }
+        if (item.power) {
+          const pw = document.createElement('span');
+          pw.className = 'cell-power';
+          pw.textContent = `★${item.power}`;
+          row.appendChild(pw);
+        }
+        el.appendChild(row);
+      }
     } else if (item && item.type === 'chip') {
       const c = CHIPS[item.chipId];
       el.classList.add('has-chip');
@@ -270,13 +296,23 @@ function canMergeItems(a, b) {
   return false;
 }
 
+function canAbsorb(a, b) {
+  return !!(a && b && a.type === 'weapon' && b.type === 'weapon' && a.tier < b.tier);
+}
+
 function describeCell(idx) {
   const item = state.board[idx];
   if (!item) return '같은 무기·칩을 합치고, 칩을 무기 상하좌우에 붙여보세요!';
   if (item.type === 'weapon') {
     const spec = currentSynergies.weaponSpecs.get(idx);
     const w = WEAPONS[item.tier - 1];
-    return `T${item.tier} ${w.name} | 탄수 ${spec.shots}발 · 초당 ${spec.fireRate.toFixed(1)}회 · DPS ${formatNum(spec.dps)}`;
+    let extra = '';
+    if (item.opt && WEAPON_OPTIONS[item.opt.kind]) {
+      const od = WEAPON_OPTIONS[item.opt.kind];
+      extra += ` · 옵션 ${od.name}${od.fmt(item.opt.val)}`;
+    }
+    if (item.power) extra += ` · 흡수★${item.power}`;
+    return `T${item.tier} ${w.name} | ${spec.shots}발 · ${spec.fireRate.toFixed(1)}/s · DPS ${formatNum(spec.dps)}${extra}`;
   }
   const c = CHIPS[item.chipId];
   return `${c.name} Lv.${item.level} — ${c.desc(item.level)} (상하좌우 적용)`;
@@ -288,16 +324,16 @@ mergeGridEl.addEventListener('pointerdown', (e) => {
   if (!cellEl) return;
   const idx = Number(cellEl.dataset.idx);
   const item = state.board[idx];
-  if (!item) return;
+  if (!item || spinning) return;
 
   boardHint.textContent = describeCell(idx);
   dragState = { fromIdx: idx, item };
   cellEl.classList.add('dragging');
 
   for (let i = 0; i < BOARD_SIZE; i++) {
-    if (i !== idx && canMergeItems(item, state.board[i])) {
-      cellEls[i].classList.add('drop-merge');
-    }
+    if (i === idx) continue;
+    if (canMergeItems(item, state.board[i])) cellEls[i].classList.add('drop-merge');
+    else if (canAbsorb(item, state.board[i])) cellEls[i].classList.add('drop-absorb');
   }
 
   dragGhost.innerHTML = '';
@@ -327,7 +363,7 @@ window.addEventListener('pointerup', (e) => {
 
   dragGhost.classList.add('hidden');
   trashZone.classList.remove('hover');
-  for (const el of cellEls) el.classList.remove('dragging', 'drop-merge');
+  for (const el of cellEls) el.classList.remove('dragging', 'drop-merge', 'drop-absorb');
 
   const tr = trashZone.getBoundingClientRect();
   if (e.clientX >= tr.left && e.clientX <= tr.right && e.clientY >= tr.top && e.clientY <= tr.bottom) {
@@ -363,6 +399,12 @@ window.addEventListener('pointerup', (e) => {
     boardHint.textContent = describeCell(res.slot);
     refreshSynergies(res.slot);
     saveState(state);
+  } else if (res.action === 'absorb') {
+    sfx.merge(4);
+    showToast(`🌀 흡수! 공격력 영구 +${Math.round(res.gain * 8)}% (★${res.power})`);
+    boardHint.textContent = describeCell(res.slot);
+    refreshSynergies(res.slot);
+    saveState(state);
   } else if (res.action === 'move') {
     sfx.click();
     boardHint.textContent = describeCell(res.to);
@@ -371,31 +413,108 @@ window.addEventListener('pointerup', (e) => {
   }
 });
 
-// Summons & Controls
-btnSummonWeapon.addEventListener('click', () => {
-  sfx.unlock();
-  const res = summonWeapon(state);
-  if (res.ok) {
-    sfx.summon();
-    refreshSynergies(res.slot);
-    saveState(state);
-  } else if (res.reason === 'full') {
-    showToast('📦 보드가 가득 찼어요! 같은 무기·칩을 합쳐보세요!');
+// ── Slot Machine (Slotbound-style) ───────────────────────────
+function setReel(i, sym) {
+  const el = reelEls[i];
+  el.dataset.sym = sym;
+  let img = el.firstChild;
+  if (!img) {
+    img = document.createElement('img');
+    img.draggable = false;
+    el.appendChild(img);
   }
-});
+  img.className = sym === 'gun' ? 'reel-img gun' : 'reel-img';
+  img.src = getSymbolIconURL(sym);
+}
 
-btnSummonChip.addEventListener('click', () => {
-  sfx.unlock();
-  const res = summonChip(state);
-  if (res.ok) {
-    sfx.summon();
-    const c = CHIPS[res.chipId];
-    showToast(`⚡ ${c.name} 획득! 무기 상하좌우에 배치해보세요!`);
-    refreshSynergies(res.slot);
-    saveState(state);
-  } else if (res.reason === 'full') {
-    showToast('📦 보드가 가득 찼어요! 같은 무기·칩을 합쳐보세요!');
+function randomSymbol() {
+  return SLOT_SYMBOLS[Math.floor(Math.random() * SLOT_SYMBOLS.length)].id;
+}
+
+const IDLE_REELS = ['gun', 'coin', 'split', 'star', 'gun', 'star', 'haste', 'coin', 'gun'];
+IDLE_REELS.forEach((s, i) => setReel(i, s));
+
+function describeReward(rw) {
+  if (rw.kind === 'gold') return `+${formatNum(rw.amount)}G`;
+  if (rw.overflow) return '보드 가득→골드';
+  if (rw.kind === 'weapon') {
+    const od = rw.opt ? WEAPON_OPTIONS[rw.opt.kind] : null;
+    return `T${rw.tier} ${WEAPONS[rw.tier - 1].short}${od ? ` [${od.tag}${od.fmt(rw.opt.val)}]` : ''}`;
   }
+  return `${CHIPS[rw.chipId].short} Lv.${rw.level}`;
+}
+
+function resolveSpin(res) {
+  res.grid.forEach((s, i) => setReel(i, s));
+  const winCells = new Set();
+  for (const l of res.lines) l.cells.forEach((c) => winCells.add(c));
+  if (res.jackpot) res.grid.forEach((s, i) => s === 'star' && winCells.add(i));
+  if (!res.lines.length && !res.jackpot) winCells.add(4);
+  reelEls.forEach((el, i) => {
+    el.classList.toggle('win', winCells.has(i));
+    el.classList.toggle('jackpot', res.jackpot && winCells.has(i));
+  });
+
+  const summary = res.rewards.map(describeReward).join(' · ');
+  if (res.jackpot) {
+    slotResultEl.innerHTML = `<b class="jp">★ JACKPOT ★</b> ${summary}`;
+    sfx.fever();
+    engine.feverCharge = 100;
+    engine.triggerFever();
+    engine.shake = Math.max(engine.shake, 10);
+    showToast(`🌈 프리즘 잭팟! ${summary} + 피버!`);
+  } else if (res.lines.length) {
+    slotResultEl.innerHTML = `<b>${res.lines.length}줄!</b> ${summary}`;
+    sfx.merge(3 + res.lines.length);
+    showToast(`🎰 ${res.lines.length}줄 히트! ${summary}`);
+  } else {
+    slotResultEl.textContent = `꽝 → 가운데 보상: ${summary}`;
+    sfx.summon();
+  }
+  if (res.goldGained) sfx.coin();
+
+  spinning = false;
+  btnSpin.classList.remove('spinning');
+  refreshSynergies(res.slots[0] ?? -1);
+  for (const s of res.slots.slice(1)) cellEls[s].classList.add('pop');
+  saveState(state);
+}
+
+btnSpin.addEventListener('click', () => {
+  sfx.unlock();
+  if (spinning) return;
+  const res = spinSlot(state);
+  if (!res.ok) {
+    if (res.reason === 'full') showToast('📦 보드가 가득 찼어요! 합치거나 흡수해서 자리를 비우세요!');
+    return;
+  }
+  spinning = true;
+  btnSpin.classList.add('spinning');
+  sfx.click();
+  updateHudAndButtons();
+  reelEls.forEach((el) => el.classList.remove('win', 'jackpot'));
+  slotResultEl.textContent = '두구두구...';
+
+  const stopAt = [420, 620, 820]; // per column
+  const start = performance.now();
+  const timer = setInterval(() => {
+    const t = performance.now() - start;
+    for (let i = 0; i < 9; i++) {
+      const col = i % 3;
+      if (t < stopAt[col]) {
+        setReel(i, randomSymbol());
+        reelEls[i].classList.add('rolling');
+      } else if (reelEls[i].classList.contains('rolling')) {
+        reelEls[i].classList.remove('rolling');
+        setReel(i, res.grid[i]);
+        if (i === col) sfx.click();
+      }
+    }
+    if (t >= stopAt[2]) {
+      clearInterval(timer);
+      resolveSpin(res);
+    }
+  }, 60);
 });
 
 btnAutoMerge.addEventListener('click', () => {

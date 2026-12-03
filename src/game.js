@@ -455,6 +455,7 @@ export class BattleEngine {
           style: spec.base.bulletStyle,
           splash: spec.splash,
           pierce: spec.pierce,
+          critBonus: spec.critBonus || 0,
           hitIds: new Set(),
           chainCount: spec.chainCount,
           foxfire: spec.foxfire,
@@ -536,7 +537,7 @@ export class BattleEngine {
         const oy = obs.y - obs.h * 0.48;
         if (Math.abs(b.x - ox) < obs.w * 0.45 + b.radius && Math.abs(b.y - oy) < obs.h * 0.48 + b.radius) {
           b.hitIds.add(obs.id);
-          const isCrit = Math.random() < critChance;
+          const isCrit = Math.random() < critChance + (b.critBonus || 0);
           const dmg = b.damage * (isCrit ? 2.0 : 1.0);
           this._damageObstacle(obs, dmg, isCrit, b.color);
 
