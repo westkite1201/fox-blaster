@@ -5,9 +5,6 @@ const ASSET_MANIFEST = {
   fox_arctic: './assets/fox_arctic.png',
   fox_sakura: './assets/fox_sakura.png',
   fox_starlight: './assets/fox_starlight.png',
-  cat_milk: './assets/cat_milk.png',
-  cat_cheese: './assets/cat_cheese.png',
-  cat_dust: './assets/cat_dust.png',
   wpn_t1: './assets/wpn_t1.png',
   wpn_t2: './assets/wpn_t2.png',
   wpn_t3: './assets/wpn_t3.png',
@@ -30,6 +27,9 @@ const ASSET_MANIFEST = {
   obs_imp: './assets/obs_imp.png',
   obs_chest: './assets/obs_chest.png',
   obs_king: './assets/obs_king.png',
+  obs_tree: './assets/obs_tree.png',
+  obs_rock: './assets/obs_rock.png',
+  obs_gemtree: './assets/obs_gemtree.png',
 };
 
 const images = new Map();

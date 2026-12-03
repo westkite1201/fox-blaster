@@ -8,6 +8,7 @@ import {
   getBiomeForStage,
   getStageGoldBase,
   getStageHpBase,
+  MAP_OBSTACLES,
 } from './data.js';
 import { getAsset, getObstacleAsset } from './sprites.js';
 
@@ -34,6 +35,9 @@ const DEBRIS = {
   imp: ['#e0483c', '#ff7a5c', '#8a2a2a'],
   king: ['#6aa84f', '#f6c445', '#7a4a8a'],
   chest: ['#f6c445', '#fff2a8', '#8a5a2a'],
+  tree: ['#4fbf4a', '#9be86a', '#a0643a'],
+  rock: ['#a8a8bc', '#e2e2ee', '#6e6e88'],
+  gemtree: ['#5fd6ee', '#ff7ae0', '#ffffff'],
 };
 
 export class BattleEngine {
@@ -287,6 +291,41 @@ export class BattleEngine {
           phase: Math.random() * 6,
         });
       }
+
+      // 총잡이 고양이-style: breakable trees / rocks (and sometimes a diamond tree) on the path
+      const monHp = baseHp * hpScale;
+      const monGold = Math.max(5, (baseGold / count) * 1.45);
+      const kinds = [];
+      const nStatic = 2 + Math.floor(Math.random() * 3);
+      for (let i = 0; i < nStatic; i++) kinds.push(Math.random() < 0.6 ? 'tree' : 'rock');
+      if (Math.random() < 0.34) kinds.push('gemtree');
+      kinds.forEach((kind, i) => {
+        const def = MAP_OBSTACLES[kind];
+        const { w, h } = sizeOf(kind);
+        const hp = Math.floor(monHp * def.hpMult);
+        const lane = (i + 0.5) / kinds.length;
+        this.obstacles.push({
+          id: this.nextObsId++,
+          kind,
+          name: def.name,
+          isBoss: false,
+          isTreasure: false,
+          isStatic: true,
+          gems: def.gems ? 2 + Math.floor(this.state.stage / 3) : 0,
+          x: W + 40 + Math.random() * W * 0.25,
+          targetX: W * (0.5 + Math.random() * 0.34),
+          y: H * (0.26 + lane * 0.56),
+          speed: 155,
+          w,
+          h,
+          hp,
+          maxHp: hp,
+          gold: Math.floor(monGold * def.goldMult),
+          flash: 0,
+          wobble: 0,
+          phase: 0,
+        });
+      });
     }
   }
 
@@ -731,6 +770,35 @@ export class BattleEngine {
       maxLife: 0.95,
     });
 
+    // Diamonds (총잡이 고양이-style): diamond trees and bosses drop gems for gun draws
+    const gems = (obs.gems || 0) + (obs.isBoss ? 10 : 0);
+    if (gems > 0) {
+      this.state.gems = (this.state.gems || 0) + gems;
+      for (let i = 0; i < Math.min(6, gems); i++) {
+        this.coins.push({
+          x: obs.x,
+          y: obs.y,
+          z: 28,
+          vx: (Math.random() - 0.5) * 120,
+          vy: (Math.random() - 0.5) * 50,
+          vz: 130 + Math.random() * 70,
+          age: 0,
+          phase: 'bounce',
+          gem: true,
+        });
+      }
+      this.floats.push({
+        x: obs.x,
+        y: obs.y - obs.h * 0.95 - 18,
+        vy: -34,
+        text: `+${gems}💎`,
+        color: '#7ef0ff',
+        size: 16,
+        life: 1.2,
+        maxLife: 1.2,
+      });
+    }
+
     this.hooks.onHudChange();
   }
 
@@ -1013,6 +1081,19 @@ export class BattleEngine {
         ctx.fillRect(cx0 - PX * bw, cy0 - PX * bh, PX * bw * 2, PX);
         continue;
       }
+      if (c.gem) {
+        // Pixel diamond (rhombus) that twinkles
+        ctx.fillStyle = OUTLINE;
+        ctx.fillRect(cx0 - PX * 3, cy0 - PX, PX * 6, PX * 3);
+        ctx.fillRect(cx0 - PX * 2, cy0 - PX * 2, PX * 4, PX * 5);
+        ctx.fillRect(cx0 - PX, cy0 - PX * 3, PX * 2, PX * 7);
+        ctx.fillStyle = '#5fd6ee';
+        ctx.fillRect(cx0 - PX * 2, cy0 - PX, PX * 4, PX * 2);
+        ctx.fillRect(cx0 - PX, cy0 - PX * 2, PX * 2, PX * 4);
+        ctx.fillStyle = Math.floor(this.time * 6 + c.x) % 3 === 0 ? '#ffffff' : '#c8faff';
+        ctx.fillRect(cx0 - PX, cy0 - PX, PX, PX);
+        continue;
+      }
       const edge = Math.floor(this.time * 10 + c.x) % 4 === 0;
       const hw = edge ? 1 : 2;
       ctx.fillStyle = OUTLINE;
@@ -1248,7 +1329,7 @@ export class BattleEngine {
   _drawObstacle(ctx, obs) {
     const wobX = obs.wobble > 0 ? (Math.sin(this.time * 68) > 0 ? PX : -PX) : 0;
     const spr = getObstacleAsset(obs.kind, obs.flash > 0);
-    const step = obs.moving ? (Math.sin(this.time * 12 + obs.phase) > 0 ? PX : 0) : 0;
+    const step = obs.moving && !obs.isStatic ? (Math.sin(this.time * 12 + obs.phase) > 0 ? PX : 0) : 0;
 
     const drawW = spr ? spr.width * PX : obs.w;
     const drawH = spr ? spr.height * PX : obs.h;
@@ -1260,7 +1341,7 @@ export class BattleEngine {
     if (spr) {
       const x0 = snap(obs.x - drawW * 0.5 + wobX);
       const sh = spr.height - 3;
-      if (obs.moving && spr.height > 14 && obs.kind !== 'slime' && obs.kind !== 'chest') {
+      if (obs.moving && !obs.isStatic && spr.height > 14 && obs.kind !== 'slime' && obs.kind !== 'chest') {
         // 2-frame shuffle: body bobs, legs swap sides
         const legX = step ? PX : -PX;
         ctx.drawImage(spr, 0, 0, spr.width, sh, x0, snap(obs.y - drawH - step), drawW, sh * PX);

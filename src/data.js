@@ -93,46 +93,6 @@ export const FOXES = [
     slotPos: { x: 0.085, y: 0.80 },
     weaponOffset: { x: 24, y: -16 },
   },
-  // ── 총잡이 고양이 crossover: dot cat gunslingers ──
-  {
-    id: 'cat_milk',
-    name: '우유',
-    title: '권총 고양이',
-    desc: '돈 냄새를 잘 맡는다. 골드 획득 +40%',
-    spriteKey: 'cat_milk',
-    unlockCost: 450,
-    unlockStage: 1,
-    buff: { gold: 0.4 },
-    slotPos: { x: 0.26, y: 0.30 },
-    weaponOffset: { x: 24, y: -14 },
-    isCat: true,
-  },
-  {
-    id: 'cat_cheese',
-    name: '치즈',
-    title: '람보 고양이',
-    desc: '머리띠 매면 진심 모드. 전체 공격력 +50%',
-    spriteKey: 'cat_cheese',
-    unlockCost: 3200,
-    unlockStage: 2,
-    buff: { damage: 0.5 },
-    slotPos: { x: 0.26, y: 0.56 },
-    weaponOffset: { x: 24, y: -14 },
-    isCat: true,
-  },
-  {
-    id: 'cat_dust',
-    name: '먼지',
-    title: '개틀링 고양이',
-    desc: '선글라스 끼고 난사. 연사속도 +30%, 탄수 +1',
-    spriteKey: 'cat_dust',
-    unlockCost: 22000,
-    unlockStage: 4,
-    buff: { fireRate: 0.3, extraShots: 1 },
-    slotPos: { x: 0.26, y: 0.82 },
-    weaponOffset: { x: 24, y: -14 },
-    isCat: true,
-  },
 ];
 
 export const WEAPONS = [
@@ -442,6 +402,28 @@ export const WEAPON_OPTIONS = {
 
 // Absorb: feeding a lower-tier weapon into a higher one grants permanent power
 export const ABSORB_DMG_PER_TIER = 0.08;
+
+// ── 총잡이 고양이-style systems ────────────────────────────────
+// Letter grades per weapon tier (merge same grade -> next grade)
+export const GRADES = ['D', 'C', 'B', 'A', 'S', 'SS', 'SSS', 'Z', 'ZZ', 'ZZZ'];
+export const GRADE_COLORS = ['#b8b8c8', '#7ed957', '#4cc9f0', '#b06cff', '#ffd94a', '#ffa53a', '#ff5e7e', '#ff4fd8', '#9d6bff', '#5ef0ff'];
+export function gradeOf(tier) {
+  return GRADES[Math.max(0, Math.min(GRADES.length - 1, tier - 1))];
+}
+export function gradeColor(tier) {
+  return GRADE_COLORS[Math.max(0, Math.min(GRADE_COLORS.length - 1, tier - 1))];
+}
+
+// Diamond gun draw: costs gems, rolls grade offset above base tier
+export const GEM_GACHA_COST = 15;
+export const GEM_GACHA_WEIGHTS = [55, 27, 12, 4.5, 1.2, 0.3]; // +0 .. +5 grades
+
+// Breakable map obstacles that block the path (drop cash / diamonds)
+export const MAP_OBSTACLES = {
+  tree: { name: '나무', hpMult: 1.6, goldMult: 2.0, w: 58, h: 70 },
+  rock: { name: '바위', hpMult: 2.0, goldMult: 2.4, w: 54, h: 46 },
+  gemtree: { name: '다이아 나무', hpMult: 2.2, goldMult: 1.5, w: 60, h: 72, gems: true },
+};
 
 export function getUpgradeCost(upg, level) {
   return Math.floor(upg.baseCost * Math.pow(upg.costScale, level));

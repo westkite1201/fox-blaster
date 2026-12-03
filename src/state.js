@@ -20,6 +20,8 @@ import {
   SLOT_LINES,
   WEAPON_OPTIONS,
   ABSORB_DMG_PER_TIER,
+  GEM_GACHA_COST,
+  GEM_GACHA_WEIGHTS,
 } from './data.js';
 
 const SAVE_KEY = 'fox_blaster_save_v1';
@@ -33,6 +35,7 @@ export function createInitialState() {
 
   return {
     gold: 60,
+    gems: 45,
     orbs: 0,
     stage: 1,
     wave: 1,
@@ -345,6 +348,28 @@ export function spinSlot(state) {
   state.gold += goldGained;
 
   return { ok: true, cost, grid, lines, jackpot, rewards, slots, goldGained };
+}
+
+// 총잡이 고양이-style diamond gun draw: spend gems for a random-grade gun
+export function gachaGun(state) {
+  if ((state.gems || 0) < GEM_GACHA_COST) return { ok: false, reason: 'gems' };
+  const empty = findEmptySlot(state);
+  if (empty === -1) return { ok: false, reason: 'full' };
+  state.gems -= GEM_GACHA_COST;
+
+  const total = GEM_GACHA_WEIGHTS.reduce((s, w) => s + w, 0);
+  let r = Math.random() * total;
+  let offset = 0;
+  for (let i = 0; i < GEM_GACHA_WEIGHTS.length; i++) {
+    r -= GEM_GACHA_WEIGHTS[i];
+    if (r <= 0) { offset = i; break; }
+  }
+  const tier = Math.min(WEAPONS.length, getBaseTier(state) + offset);
+  const opt = rollWeaponOption();
+  const isNew = !state.discoveredTiers.includes(tier);
+  state.board[empty] = { type: 'weapon', tier, opt };
+  if (isNew) state.discoveredTiers.push(tier);
+  return { ok: true, slot: empty, tier, opt, offset, isNew };
 }
 
 export function moveOrMergeCell(state, fromIdx, toIdx) {

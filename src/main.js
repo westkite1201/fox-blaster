@@ -15,6 +15,9 @@ import {
   getBiomeForStage,
   getSlotSpinCost,
   getUpgradeCost,
+  GEM_GACHA_COST,
+  gradeOf,
+  gradeColor,
 } from './data.js';
 import { BattleEngine } from './game.js';
 import { getAssetURL, preloadAllAssets } from './sprites.js';
@@ -24,6 +27,7 @@ import {
   buyPrestigeUpgrade,
   computeBoardSynergies,
   createInitialState,
+  gachaGun,
   getBaseTier,
   loadState,
   moveOrMergeCell,
@@ -73,6 +77,9 @@ const boardHint = document.getElementById('board-hint');
 const btnAutoMerge = document.getElementById('btn-automerge');
 const btnSpin = document.getElementById('btn-spin');
 const costSpinEl = document.getElementById('cost-spin');
+const hudGems = document.getElementById('hud-gems');
+const btnGacha = document.getElementById('btn-gacha');
+const costGachaEl = document.getElementById('cost-gacha');
 const slotResultEl = document.getElementById('slot-result');
 const reelEls = Array.from(document.querySelectorAll('#slot-grid .reel'));
 let spinning = false;
@@ -140,6 +147,9 @@ function updateHudAndButtons() {
 
   costSpinEl.textContent = hasSpace ? `${formatNum(sCost)} G` : '보드 가득';
   btnSpin.disabled = spinning || state.gold < sCost || !hasSpace;
+  hudGems.textContent = formatNum(state.gems || 0);
+  costGachaEl.textContent = hasSpace ? `💎${GEM_GACHA_COST}` : '보드 가득';
+  btnGacha.disabled = spinning || (state.gems || 0) < GEM_GACHA_COST || !hasSpace;
 
   const autoUnlocked = (state.prestigeUpgrades.autoMerge || 0) > 0;
   btnAutoMerge.classList.toggle('hidden', !autoUnlocked);
@@ -201,8 +211,8 @@ function renderBoard(popSlot = -1) {
 
       const tierBadge = document.createElement('span');
       tierBadge.className = 'cell-tier';
-      tierBadge.style.color = w.badgeColor;
-      tierBadge.textContent = `T${item.tier}`;
+      tierBadge.style.color = gradeColor(item.tier);
+      tierBadge.textContent = gradeOf(item.tier);
       el.appendChild(tierBadge);
 
       if (spec && spec.activeChips.length > 0) {
@@ -337,7 +347,7 @@ function describeCell(idx) {
       extra += ` · 옵션 ${od.name}${od.fmt(item.opt.val)}`;
     }
     if (item.power) extra += ` · 흡수★${item.power}`;
-    return `T${item.tier} ${w.name} | ${spec.shots}발 · ${spec.fireRate.toFixed(1)}/s · DPS ${formatNum(spec.dps)}${extra}`;
+    return `[${gradeOf(item.tier)}] ${w.name} | ${spec.shots}발 · ${spec.fireRate.toFixed(1)}/s · DPS ${formatNum(spec.dps)}${extra}`;
   }
   const c = CHIPS[item.chipId];
   return `${c.name} Lv.${item.level} — ${c.desc(item.level)} (상하좌우 적용)`;
@@ -413,7 +423,7 @@ window.addEventListener('pointerup', (e) => {
   if (res.action === 'merge_weapon') {
     sfx.merge(res.tier);
     const w = WEAPONS[res.tier - 1];
-    if (res.isNew) showToast(`✨ NEW 무기 해금! T${res.tier} ${w.name}!`);
+    if (res.isNew) showToast(`✨ NEW 무기 해금! [${gradeOf(res.tier)}] ${w.name}!`);
     boardHint.textContent = describeCell(res.slot);
     refreshSynergies(res.slot);
     saveState(state);
@@ -464,7 +474,7 @@ function describeReward(rw) {
   if (rw.overflow) return '보드 가득→골드';
   if (rw.kind === 'weapon') {
     const od = rw.opt ? WEAPON_OPTIONS[rw.opt.kind] : null;
-    return `T${rw.tier} ${WEAPONS[rw.tier - 1].short}${od ? ` [${od.tag}${od.fmt(rw.opt.val)}]` : ''}`;
+    return `${gradeOf(rw.tier)} ${WEAPONS[rw.tier - 1].short}${od ? ` [${od.tag}${od.fmt(rw.opt.val)}]` : ''}`;
   }
   return `${CHIPS[rw.chipId].short} Lv.${rw.level}`;
 }
@@ -542,6 +552,35 @@ btnSpin.addEventListener('click', () => {
   }, 60);
 });
 
+// 총잡이 고양이-style diamond gun draw
+btnGacha.addEventListener('click', () => {
+  sfx.unlock();
+  if (spinning) return;
+  const res = gachaGun(state);
+  if (!res.ok) {
+    if (res.reason === 'full') showToast('📦 보드가 가득 찼어요! 합치거나 흡수해서 자리를 비우세요!');
+    else showToast('💎 다이아가 부족해요! 다이아 나무를 부수거나 보스를 잡으세요!');
+    return;
+  }
+  const g = gradeOf(res.tier);
+  const w = WEAPONS[res.tier - 1];
+  const od = WEAPON_OPTIONS[res.opt.kind];
+  const optText = od ? ` [${od.tag}${od.fmt(res.opt.val)}]` : '';
+  slotResultEl.innerHTML = `💎 <b style="color:${gradeColor(res.tier)}">${g}</b> ${w.short}${optText}`;
+  if (res.offset >= 3) {
+    sfx.fever();
+    engine.shake = Math.max(engine.shake, 8);
+    showToast(`🌟 대박! ${g}급 ${w.name} 획득!${optText}`);
+  } else if (res.offset >= 1) {
+    sfx.merge(3 + res.offset);
+    showToast(`💎 ${g}급 ${w.name} 획득!${optText}`);
+  } else {
+    sfx.summon();
+  }
+  refreshSynergies(res.slot);
+  saveState(state);
+});
+
 btnAutoMerge.addEventListener('click', () => {
   sfx.unlock();
   sfx.click();
@@ -608,7 +647,7 @@ function renderSquadTab() {
         sfx.unlock();
         if (buyFox(state, fox.id)) {
           sfx.merge(6);
-          showToast(`${fox.isCat ? "🐱" : "🦊"} ${fox.name}(${fox.title}) 합류!`);
+          showToast(`🦊 ${fox.name}(${fox.title}) 합류!`);
           refreshSynergies();
           renderSquadTab();
           saveState(state);

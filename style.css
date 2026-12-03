@@ -122,6 +122,17 @@ html, body {
   display: inline-block;
 }
 
+.gem-pill { color: #8ff3ff; }
+.gem-dot {
+  width: 11px;
+  height: 11px;
+  background: #5fd6ee;
+  border: 2px solid var(--ink);
+  transform: rotate(45deg);
+  display: inline-block;
+  box-shadow: inset 2px 2px 0 #d8fbff;
+}
+
 .hud-center {
   text-align: center;
   flex: 1;
@@ -1285,18 +1296,25 @@ html, body { background: #0e0c17; }
 }
 .slot-side {
   display: grid;
-  grid-template-columns: 1fr 50px;
+  grid-template-columns: 1fr 76px;
   grid-template-rows: 54px 1fr;
   gap: 6px;
   min-width: 0;
 }
 .spin-btn {
-  grid-column: 1 / -1;
+  grid-column: 1;
   background: #ff4d6d;
   padding: 4px 6px;
 }
 .spin-btn .btn-title { font-size: 18px; letter-spacing: 1px; }
 .spin-btn.spinning { background: #b03050; }
+.gacha-btn {
+  grid-column: 2;
+  background: #2fb6d8;
+  padding: 4px 2px;
+}
+.gacha-btn .btn-title { font-size: 12px; }
+.gacha-btn .btn-cost { font-size: 11px; }
 .slot-result {
   font-size: 11px;
   line-height: 1.3;

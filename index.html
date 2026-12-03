@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>폭스 블래스터 — 도트 여우·고양이 총잡이 방치형 탄막 머지</title>
+  <title>폭스 블래스터 — 도트 여우 특공대 방치형 탄막 머지</title>
   
   
   <link href="https://cdn.jsdelivr.net/npm/galmuri@latest/dist/galmuri.css" rel="stylesheet" />
@@ -17,6 +17,10 @@
         <div class="pill gold-pill">
           <span class="coin-dot"></span>
           <span id="hud-gold">0</span>
+        </div>
+        <div class="pill gem-pill" title="다이아 (총 뽑기 재화)">
+          <span class="gem-dot"></span>
+          <span id="hud-gems">0</span>
         </div>
         <div class="pill orb-pill" title="메달 (환생 재화)">
           <span class="orb-dot"></span>
@@ -77,6 +81,10 @@
               <span class="btn-title">🎰 SPIN</span>
               <span id="cost-spin" class="btn-cost">28 G</span>
             </button>
+            <button id="btn-gacha" class="action-btn gacha-btn" title="다이아로 랜덤 등급 총 뽑기">
+              <span class="btn-title">💎 총뽑기</span>
+              <span id="cost-gacha" class="btn-cost">15</span>
+            </button>
             <div id="slot-result" class="slot-result">3줄 맞추면 강화! ★3개 = 잭팟</div>
             <div id="trash-zone" class="trash-zone" title="여기로 드래그해서 판매">
               <span>🗑️</span>
@@ -89,7 +97,7 @@
       <!-- TAB 2: Fox Squad & Gold Upgrades -->
       <div id="tab-squad" class="tab-content">
         <div class="scroll-list">
-          <div class="section-label">🦊🐱 여우·고양이 특공대 (함께 사격 + 패시브 버프)</div>
+          <div class="section-label">🦊 여우 특공대 (함께 사격 + 패시브 버프)</div>
           <div id="fox-list" class="card-list"></div>
 
           <div class="section-label">⚡ 기본 화력 업그레이드</div>
