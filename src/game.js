@@ -70,7 +70,8 @@ export class BattleEngine {
     this.muzzles = [];
 
     // Vampire Survivors-style playable squad leader & run state
-    this.player = { x: 180, y: 220, hp: 100, maxHp: 100, invuln: 0, facing: 1, moving: false };
+    this.player = { x: 280, y: 220, hp: 100, maxHp: 100, invuln: 0, facing: 1, moving: false };
+    this.autoPilot = true;
     this.keys = new Set();
     this.dragMove = { active: false, x: 0, y: 0, startX: 0, startY: 0, moved: false };
     this.runActive = false;
@@ -131,7 +132,7 @@ export class BattleEngine {
     this.runExpNext = 14;
     this.runBuffs = { atk: 0, rate: 0, shots: 0, crit: 0, speed: 0, magnet: 0 };
     this.player = {
-      x: this.width * 0.32,
+      x: this.width * 0.5,
       y: this.height * 0.56,
       hp: 100,
       maxHp: 100,
@@ -326,10 +327,10 @@ export class BattleEngine {
 
     const spawnEdgePos = () => {
       const r = Math.random();
-      if (r < 0.52) return { x: W + 18 + Math.random() * 80, y: H * (0.20 + Math.random() * 0.66) };
-      if (r < 0.72) return { x: W * (0.20 + Math.random() * 0.75), y: H * 0.16 - 10 - Math.random() * 35 };
-      if (r < 0.92) return { x: W * (0.20 + Math.random() * 0.75), y: H * 0.94 + Math.random() * 35 };
-      return { x: -24 - Math.random() * 40, y: H * (0.22 + Math.random() * 0.62) };
+      if (r < 0.25) return { x: W + 18 + Math.random() * 55, y: H * (0.18 + Math.random() * 0.68) };
+      if (r < 0.50) return { x: -18 - Math.random() * 55, y: H * (0.18 + Math.random() * 0.68) };
+      if (r < 0.75) return { x: W * (0.08 + Math.random() * 0.84), y: H * 0.14 - 14 - Math.random() * 35 };
+      return { x: W * (0.08 + Math.random() * 0.84), y: H * 0.94 + 10 + Math.random() * 35 };
     };
 
     if (isBoss) {
@@ -427,10 +428,10 @@ export class BattleEngine {
         const def = MAP_OBSTACLES[kind];
         const { w, h } = sizeOf(kind);
         const hp = Math.floor(monHp * def.hpMult);
-        let ox = W * (0.48 + Math.random() * 0.42);
+        let ox = W * (0.14 + Math.random() * 0.72);
         let oy = H * (0.24 + ((i + 0.5) / kinds.length) * 0.58);
         if (Math.hypot(ox - this.player.x, oy - this.player.y) < 110) {
-          ox = this.player.x > W * 0.5 ? W * 0.22 : W * 0.78;
+          ox = this.player.x > W * 0.5 ? W * 0.18 : W * 0.82;
         }
         this.obstacles.push({
           id: this.nextObsId++,
@@ -545,7 +546,7 @@ export class BattleEngine {
       }
     }
 
-    // ── Player WASD / Arrow / Pointer-Drag movement ──
+    // ── Player WASD / Arrow / Pointer-Drag movement (with AI Auto-Kiting fallback) ──
     let mx = 0;
     let my = 0;
     if (this.keys.has('a') || this.keys.has('arrowleft')) mx -= 1;
@@ -561,9 +562,76 @@ export class BattleEngine {
         my = dy / dist;
       }
     }
+    const isManual = mx !== 0 || my !== 0;
+    if (!isManual && this.autoPilot) {
+      let ax = 0;
+      let ay = 0;
+      let nearestThreat = Infinity;
+      let closestX = this.width * 0.5;
+      let closestY = this.height * 0.5;
+      for (const obs of this.obstacles) {
+        if (obs.isStatic || obs.hp <= 0) continue;
+        const dx = this.player.x - obs.x;
+        const dy = this.player.y - obs.y;
+        const dist = Math.hypot(dx, dy) || 1;
+        if (dist < nearestThreat) {
+          nearestThreat = dist;
+          closestX = obs.x;
+          closestY = obs.y;
+        }
+        const range = obs.isBoss ? 185 : 145;
+        if (dist < range) {
+          const weight = ((range - dist) / range) * (obs.isBoss ? 2.4 : 1.2) / Math.max(22, dist);
+          ax += (dx / dist) * weight * 120;
+          ay += (dy / dist) * weight * 120;
+        }
+      }
+      if (nearestThreat < 115) {
+        const pdx = this.player.x - closestX;
+        const pdy = this.player.y - closestY;
+        const pd = Math.hypot(pdx, pdy) || 1;
+        ax += (-pdy / pd) * 0.55;
+        ay += (pdx / pd) * 0.55;
+      }
+      // Keep away from arena edges so AI doesn't get cornered
+      const padX = 76;
+      const padTop = this.height * 0.28;
+      const padBot = this.height * 0.80;
+      if (this.player.x < padX) ax += ((padX - this.player.x) / padX) * 2.2;
+      if (this.player.x > this.width - padX) ax -= ((this.player.x - (this.width - padX)) / padX) * 2.2;
+      if (this.player.y < padTop) ay += ((padTop - this.player.y) / 60) * 2.2;
+      if (this.player.y > padBot) ay -= ((this.player.y - padBot) / 60) * 2.2;
+
+      // When safe, actively steer toward nearest EXP gem to collect & level up
+      if (nearestThreat > 78 && this.expGems.length > 0) {
+        let bestGem = null;
+        let bestD = Infinity;
+        for (const g of this.expGems) {
+          const d = Math.hypot(g.x - this.player.x, g.y - this.player.y);
+          if (d < bestD) { bestD = d; bestGem = g; }
+        }
+        if (bestGem && bestD > 16) {
+          ax += ((bestGem.x - this.player.x) / bestD) * 0.95;
+          ay += ((bestGem.y - this.player.y) / bestD) * 0.95;
+        }
+      } else if (Math.hypot(ax, ay) < 0.15) {
+        // Gentle center drift when calm
+        const cx = this.width * 0.5 - this.player.x;
+        const cy = this.height * 0.56 - this.player.y;
+        const cd = Math.hypot(cx, cy);
+        if (cd > 45) {
+          ax += (cx / cd) * 0.5;
+          ay += (cy / cd) * 0.5;
+        }
+      }
+      if (Math.hypot(ax, ay) > 0.18) {
+        mx = ax;
+        my = ay;
+      }
+    }
     const moveMag = Math.hypot(mx, my);
     if (moveMag > 0.01) {
-      const speed = 138 * (1 + this.runBuffs.speed);
+      const speed = 138 * (1 + this.runBuffs.speed) * (isManual ? 1 : 0.92);
       this.player.x = Math.max(26, Math.min(this.width - 26, this.player.x + (mx / moveMag) * speed * dt));
       this.player.y = Math.max(this.height * 0.22, Math.min(this.height * 0.88, this.player.y + (my / moveMag) * speed * dt));
       if (Math.abs(mx) > 0.1) this.player.facing = mx > 0 ? 1 : -1;

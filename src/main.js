@@ -77,6 +77,8 @@ const btnMute = document.getElementById('btn-mute');
 const toastLayer = document.getElementById('toast-layer');
 const globalToastLayer = document.getElementById('global-toast-layer');
 const waveProgressEls = Array.from(document.querySelectorAll('#wave-progress .wp-step'));
+const btnAutoBattle = document.getElementById('btn-autobattle');
+const moveHintEl = document.getElementById('move-hint');
 
 const lobbyStageNameEl = document.getElementById('lobby-stage-name');
 const lobbySquadStageEl = document.getElementById('lobby-squad-stage');
@@ -137,14 +139,36 @@ function showToast(msg) {
 }
 
 function showLevelUpModal(level) {
-  runPaused = true;
-  levelupTitle.textContent = `⬆️ LEVEL UP! Lv.${level}`;
   const pool = [...RUN_SKILLS];
   const picks = [];
   while (picks.length < 3 && pool.length > 0) {
     const idx = Math.floor(Math.random() * pool.length);
     picks.push(pool.splice(idx, 1)[0]);
   }
+  if (state.autoBattleOn !== false) {
+    let chosen = null;
+    if (engine.player.hp < engine.player.maxHp * 0.55) {
+      chosen = picks.find((p) => p.id === 'heal') || null;
+    }
+    if (!chosen) {
+      const priority = ['shots', 'atk', 'rate', 'crit', 'magnet', 'speed', 'gold', 'heal'];
+      for (const id of priority) {
+        const match = picks.find((p) => p.id === id);
+        if (match) {
+          chosen = match;
+          break;
+        }
+      }
+    }
+    chosen = chosen || picks[0];
+    engine.applyRunSkill(chosen.id);
+    showToast(`🤖 Lv.${level} 자동 선택: ${chosen.icon} ${chosen.name}`);
+    saveState(state);
+    return;
+  }
+
+  runPaused = true;
+  levelupTitle.textContent = `⬆️ LEVEL UP! Lv.${level}`;
   skillChoicesEl.innerHTML = '';
   for (const sk of picks) {
     const btn = document.createElement('button');
@@ -224,6 +248,17 @@ const engine = new BattleEngine(canvas, state, {
   onRunEnd: (res) => showResultModal(res),
   onToast: (msg) => showToast(msg),
 });
+engine.autoPilot = state.autoBattleOn !== false;
+
+btnAutoBattle.addEventListener('click', () => {
+  sfx.unlock();
+  sfx.click();
+  state.autoBattleOn = !(state.autoBattleOn !== false);
+  engine.autoPilot = state.autoBattleOn;
+  updateHudAndButtons();
+  saveState(state);
+  showToast(state.autoBattleOn ? '🤖 오토 카이팅 & 스킬 자동선택 ON' : '🎮 수동 조작 모드');
+});
 
 let currentSynergies = computeBoardSynergies(state);
 engine.setSynergies(currentSynergies);
@@ -245,6 +280,16 @@ function updateHudAndButtons() {
 
   btnRetryBoss.classList.toggle('hidden', inLobby || !state.farmingBossLock);
   btnHome.classList.toggle('hidden', inLobby);
+
+  const autoOn = state.autoBattleOn !== false;
+  engine.autoPilot = autoOn;
+  btnAutoBattle.classList.toggle('on', autoOn);
+  btnAutoBattle.textContent = autoOn ? '🤖 오토 ON' : '🎮 수동';
+  if (moveHintEl) {
+    moveHintEl.textContent = autoOn
+      ? '🤖 오토 카이팅 ON · WASD/드래그 시 즉시 수동 개입'
+      : '🎮 수동 모드 · WASD / 방향키 / 드래그로 이동';
+  }
 
   const sCost = getSlotSpinCost(state.weaponSummons);
   const hasSpace = state.board.some((c) => c === null);
@@ -974,6 +1019,7 @@ btnHardReset.addEventListener('click', () => {
   localStorage.removeItem('fox_blaster_save_v1');
   Object.assign(state, createInitialState());
   engine.runActive = false;
+  engine.autoPilot = state.autoBattleOn !== false;
   refreshSynergies();
   renderSquadTab();
   renderArmoryTab();

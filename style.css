@@ -1789,3 +1789,27 @@ html, body { background: #0e0c17; }
   padding: 10px 8px;
 }
 .result-lobby-btn .btn-title { font-size: 14px; }
+
+.auto-battle-btn {
+  position: absolute;
+  right: 10px;
+  bottom: 8px;
+  z-index: 5;
+  padding: 4px 10px;
+  font-family: inherit;
+  font-size: 11px;
+  border: 3px solid var(--px-ink);
+  background: #3a3458;
+  color: #ece6ff;
+  box-shadow: inset 2px 2px 0 var(--px-hi), inset -2px -2px 0 var(--px-lo), 0 3px 0 var(--px-ink);
+  cursor: pointer;
+}
+.auto-battle-btn.on {
+  background: #3fbf5f;
+  color: #14111f;
+  font-weight: bold;
+}
+.auto-battle-btn:active {
+  transform: translateY(2px);
+  box-shadow: none;
+}

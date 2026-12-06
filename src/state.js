@@ -49,6 +49,7 @@ export function createInitialState() {
     goldUpgrades: { atk: 0, rate: 0, gold: 0, crit: 0 },
     prestigeUpgrades: { baseShots: 0, startTier: 0, orbAtk: 0, orbGold: 0, autoMerge: 0 },
     autoMergeOn: false,
+    autoBattleOn: true,
     totalKills: 0,
     lastSavedAt: Date.now(),
   };
