@@ -370,6 +370,73 @@ export function getChipSummonCost(count) {
   return Math.floor(55 * Math.pow(1.36, count));
 }
 
+// ── Slot machine (Slotbound-style) ─────────────────────────────
+// 3x3 reels. Matching lines (rows / cols / diagonals) upgrade the reward.
+export const SLOT_SYMBOLS = [
+  { id: 'gun', weight: 34, label: '무기' },
+  { id: 'split', weight: 9, label: '멀티샷', chip: true },
+  { id: 'foxfire', weight: 9, label: '폭발탄', chip: true },
+  { id: 'chain', weight: 9, label: '전격탄', chip: true },
+  { id: 'haste', weight: 9, label: '속사', chip: true },
+  { id: 'coin', weight: 22, label: '골드' },
+  { id: 'star', weight: 6, label: '프리즘' },
+];
+
+export const SLOT_LINES = [
+  [0, 1, 2], [3, 4, 5], [6, 7, 8],
+  [0, 3, 6], [1, 4, 7], [2, 5, 8],
+  [0, 4, 8], [2, 4, 6],
+];
+
+export function getSlotSpinCost(count) {
+  return Math.floor(getWeaponSummonCost(count) * 1.4);
+}
+
+// Random option rolled on every slot-spawned weapon
+export const WEAPON_OPTIONS = {
+  dmg: { tag: '공', name: '공격력', color: '#ff6b6b', min: 0.15, max: 0.4, fmt: (v) => `+${Math.round(v * 100)}%` },
+  rate: { tag: '속', name: '연사', color: '#4ce098', min: 0.1, max: 0.3, fmt: (v) => `+${Math.round(v * 100)}%` },
+  crit: { tag: '치', name: '치명', color: '#ffd94a', min: 0.05, max: 0.15, fmt: (v) => `+${Math.round(v * 100)}%` },
+  shots: { tag: '탄', name: '탄수', color: '#4cc9f0', min: 1, max: 1, fmt: (v) => `+${v}` },
+};
+
+// Absorb: feeding a lower-tier weapon into a higher one grants permanent power
+export const ABSORB_DMG_PER_TIER = 0.08;
+
+// ── 총잡이 고양이-style systems ────────────────────────────────
+// Letter grades per weapon tier (merge same grade -> next grade)
+export const GRADES = ['D', 'C', 'B', 'A', 'S', 'SS', 'SSS', 'Z', 'ZZ', 'ZZZ'];
+export const GRADE_COLORS = ['#b8b8c8', '#7ed957', '#4cc9f0', '#b06cff', '#ffd94a', '#ffa53a', '#ff5e7e', '#ff4fd8', '#9d6bff', '#5ef0ff'];
+export function gradeOf(tier) {
+  return GRADES[Math.max(0, Math.min(GRADES.length - 1, tier - 1))];
+}
+export function gradeColor(tier) {
+  return GRADE_COLORS[Math.max(0, Math.min(GRADE_COLORS.length - 1, tier - 1))];
+}
+
+// Diamond gun draw: costs gems, rolls grade offset above base tier
+export const GEM_GACHA_COST = 15;
+export const GEM_GACHA_WEIGHTS = [55, 27, 12, 4.5, 1.2, 0.3]; // +0 .. +5 grades
+
+// Breakable map obstacles that block the path (drop cash / diamonds)
+export const MAP_OBSTACLES = {
+  tree: { name: '나무', hpMult: 1.6, goldMult: 2.0, w: 58, h: 70 },
+  rock: { name: '바위', hpMult: 2.0, goldMult: 2.4, w: 54, h: 46 },
+  gemtree: { name: '다이아 나무', hpMult: 2.2, goldMult: 1.5, w: 60, h: 72, gems: true },
+};
+
+// Vampire Survivors-style level-up skills (pick 1 of 3 during a run)
+export const RUN_SKILLS = [
+  { id: 'atk', icon: '⚔️', name: '화력 증폭', desc: '이번 판 모든 무기 공격력 +25%', color: '#ff6b6b' },
+  { id: 'rate', icon: '⚡', name: '광속 연사', desc: '이번 판 연사속도 +20%', color: '#ffd94a' },
+  { id: 'shots', icon: '🎯', name: '탄막 확장', desc: '이번 판 모든 무기 발사 탄수 +1', color: '#4cc9f0' },
+  { id: 'crit', icon: '💥', name: '치명 일격', desc: '이번 판 치명타 확률 +12%', color: '#ff8ae2' },
+  { id: 'speed', icon: '👟', name: '신속 기동', desc: '여우 부대 이동속도 +20%', color: '#7ed957' },
+  { id: 'magnet', icon: '🧲', name: '경험치 자석', desc: '보석 흡수 범위 +45%', color: '#5ef0ff' },
+  { id: 'heal', icon: '❤️', name: '긴급 회복', desc: 'HP 40% 회복 + 최대 HP +15', color: '#ff5e7e' },
+  { id: 'gold', icon: '💰', name: '보급 잭팟', desc: '즉시 보너스 골드 + 피버 35% 충전', color: '#ffa53a' },
+];
+
 export function getUpgradeCost(upg, level) {
   return Math.floor(upg.baseCost * Math.pow(upg.costScale, level));
 }

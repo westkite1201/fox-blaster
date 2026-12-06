@@ -4,19 +4,21 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>폭스 블래스터 — 도트 여우 특공대 방치형 탄막 머지</title>
-  
-  
   <link href="https://cdn.jsdelivr.net/npm/galmuri@latest/dist/galmuri.css" rel="stylesheet" />
   <link rel="stylesheet" href="./style.css" />
 </head>
 <body>
-  <div id="app">
-    <!-- Warm Cozy RPG Top HUD -->
+  <div id="app" class="in-lobby">
+    <!-- Top HUD (shared across Lobby & Battle) -->
     <header class="hud">
       <div class="hud-left">
         <div class="pill gold-pill">
           <span class="coin-dot"></span>
           <span id="hud-gold">0</span>
+        </div>
+        <div class="pill gem-pill" title="다이아 (총 뽑기 재화)">
+          <span class="gem-dot"></span>
+          <span id="hud-gems">0</span>
         </div>
         <div class="pill orb-pill" title="메달 (환생 재화)">
           <span class="orb-dot"></span>
@@ -25,75 +27,90 @@
       </div>
 
       <div class="hud-center">
-        <div id="hud-stage" class="stage-badge">1-1 초원 지대</div>
+        <div id="hud-stage" class="stage-badge">1-1 좀비 초원</div>
         <div id="hud-dps" class="dps-sub">DPS 0</div>
       </div>
 
       <div class="hud-right">
         <button id="btn-retry-boss" class="mini-btn boss-btn hidden">👑 보스도전</button>
+        <button id="btn-home" class="mini-btn home-btn hidden" title="메인 로비로 이동">🏠 로비</button>
         <button id="btn-mute" class="icon-btn" title="사운드 토글">🔊</button>
       </div>
     </header>
 
-    <!-- 2.5D HD-2D Pixel Battlefield -->
-    <section class="battle-wrap">
-      <canvas id="battle-canvas"></canvas>
-      <div id="toast-layer" class="toast-layer"></div>
-    </section>
+    <!-- ============================================================
+         MAIN PAGE (LOBBY): Hero Showcase + Upgrade / Squad / Armory / Rebirth
+         ============================================================ -->
+    <section id="lobby-hero" class="lobby-hero">
+      <div class="lobby-banner">
+        <div class="lobby-logo">🦊 FOX BLASTER</div>
+        <div class="lobby-sub">도트 여우 특공대 · 슬롯 머지 탄막</div>
+      </div>
 
-    <!-- Lower Cozy Wood & Cream Game Panel -->
-    <main class="lower-panel">
-      <nav class="tab-bar">
-        <button class="tab-btn active" data-tab="board">머지 보드</button>
-        <button class="tab-btn" data-tab="squad">부대 · 강화</button>
-        <button class="tab-btn" data-tab="prestige">환생</button>
-      </nav>
-
-      <!-- TAB 1: Merge & Synergy Board -->
-      <div id="tab-board" class="tab-content active">
-        <div class="board-info-row">
-          <span id="board-hint" class="board-hint">같은 무기·칩을 합치고, 칩을 무기 상하좌우에 붙여보세요!</span>
-          <button id="btn-automerge" class="auto-btn hidden">자동머지 OFF</button>
-        </div>
-
-        <div class="board-container">
-          <svg id="synergy-svg" class="synergy-svg"></svg>
-          <div id="merge-grid" class="merge-grid"></div>
-        </div>
-
-        <div class="summon-row">
-          <button id="btn-summon-weapon" class="action-btn weapon-btn">
-            <span class="btn-title">무기 소환</span>
-            <span id="cost-weapon" class="btn-cost">20 G</span>
-          </button>
-          <button id="btn-summon-chip" class="action-btn chip-btn">
-            <span class="btn-title">시너지 칩</span>
-            <span id="cost-chip" class="btn-cost">55 G</span>
-          </button>
-          <div id="trash-zone" class="trash-zone" title="여기로 드래그해서 판매">
-            <span>🗑️</span>
-            <small>판매</small>
-          </div>
+      <div class="lobby-stage-card">
+        <div id="lobby-stage-name" class="lobby-stage-name">STAGE 1 · 좀비 초원</div>
+        <div id="lobby-squad-stage" class="lobby-squad-stage"></div>
+        <div class="lobby-stats-row">
+          <div class="lobby-stat"><span>최고 스테이지</span><b id="lobby-max-stage">ST.1</b></div>
+          <div class="lobby-stat"><span>전투력 DPS</span><b id="lobby-dps">0</b></div>
+          <div class="lobby-stat"><span>무기 도감</span><b id="lobby-codex">1/10</b></div>
         </div>
       </div>
 
-      <!-- TAB 2: Fox Squad & Gold Upgrades -->
-      <div id="tab-squad" class="tab-content">
-        <div class="scroll-list">
-          <div class="section-label">🦊 여우 특공대 (함께 사격 + 패시브 버프)</div>
-          <div id="fox-list" class="card-list"></div>
+      <button id="btn-play" class="action-btn play-btn">
+        <span class="btn-title">▶ 전투 출격!</span>
+        <span id="play-sub" class="btn-cost">1-1 좀비 초원</span>
+      </button>
+    </section>
 
-          <div class="section-label">⚡ 기본 화력 업그레이드</div>
+    <aside id="lobby-panel" class="lobby-panel">
+      <nav class="tab-bar lobby-tabs">
+        <button class="tab-btn active" data-ltab="upgrade">⚡ 강화</button>
+        <button class="tab-btn" data-ltab="squad">🦊 부대</button>
+        <button class="tab-btn" data-ltab="armory">🔫 무기고</button>
+        <button class="tab-btn" data-ltab="prestige">✨ 환생</button>
+      </nav>
+
+      <!-- LOBBY TAB 1: Base Upgrades -->
+      <div id="ltab-upgrade" class="tab-content active">
+        <div class="scroll-list">
+          <div class="section-label">⚡ 기본 능력치 강화 (골드)</div>
           <div id="upgrade-list" class="card-list"></div>
         </div>
       </div>
 
-      <!-- TAB 3: Prestige -->
-      <div id="tab-prestige" class="tab-content">
+      <!-- LOBBY TAB 2: Fox Squad -->
+      <div id="ltab-squad" class="tab-content">
+        <div class="scroll-list">
+          <div class="section-label">🦊 여우 특공대 (함께 사격 + 패시브 버프)</div>
+          <div id="fox-list" class="card-list"></div>
+        </div>
+      </div>
+
+      <!-- LOBBY TAB 3: Armory (Weapon Codex + Diamond Gun Draw) -->
+      <div id="ltab-armory" class="tab-content">
+        <div class="armory-top">
+          <span id="codex-bonus-text" class="codex-bonus">도감 1/10 · 전체 공격력 +0%</span>
+        </div>
+        <div id="codex-grid" class="codex-grid"></div>
+        <div class="armory-gacha-bar">
+          <div class="armory-gacha-info">
+            <div class="item-name">💎 다이아 총뽑기</div>
+            <div id="armory-gacha-desc" class="item-desc">랜덤 등급(D~ZZZ) 총을 보드에 바로 배치!</div>
+          </div>
+          <button id="btn-lobby-gacha" class="action-btn gacha-btn lobby-gacha-btn">
+            <span class="btn-title">💎 뽑기</span>
+            <span id="cost-lobby-gacha" class="btn-cost">💎15</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- LOBBY TAB 4: Prestige / Rebirth -->
+      <div id="ltab-prestige" class="tab-content">
         <div class="scroll-list">
           <div class="prestige-hero">
             <div class="prestige-title">환생</div>
-            <p class="prestige-desc">스테이지 3 이상 도달 시 환생하여 <b>메달</b>을 얻고 영구적으로 강해집니다! (해금한 여우와 메달 강화는 유지)</p>
+            <p class="prestige-desc">스테이지 3 이상 도달 시 환생하여 <b>메달</b>을 얻고 영구적으로 강해집니다! (해금한 여우·다이아·메달 강화는 유지)</p>
             <div class="prestige-gain-row">
               <span>획득 예정: <b id="prestige-preview" class="orb-text">✨ 0</b></span>
               <button id="btn-prestige" class="action-btn prestige-btn">환생하기</button>
@@ -108,8 +125,69 @@
           </div>
         </div>
       </div>
+    </aside>
+
+    <!-- ============================================================
+         BATTLE VIEW: Pixel Battlefield + Merge Board & Slot Machine
+         ============================================================ -->
+    <section class="battle-wrap">
+      <canvas id="battle-canvas"></canvas>
+      <div id="wave-progress" class="wave-progress" title="보스까지 남은 웨이브">
+        <span class="wp-step">1</span>
+        <span class="wp-step">2</span>
+        <span class="wp-step">3</span>
+        <span class="wp-step">4</span>
+        <span class="wp-step wp-boss">👑</span>
+      </div>
+      <div id="toast-layer" class="toast-layer"></div>
+      <div id="move-hint" class="move-hint">🤖 오토 카이팅 ON · WASD/드래그 시 즉시 수동 개입</div>
+      <button id="btn-autobattle" class="auto-battle-btn on" title="오토 카이팅 + 레벨업 스킬 자동 선택">🤖 오토 ON</button>
+    </section>
+
+    <main class="lower-panel">
+      <div class="battle-panel-head">
+        <span class="panel-title">🔫 머지 보드 & 슬롯</span>
+        <button id="btn-automerge" class="auto-btn hidden">자동머지 OFF</button>
+      </div>
+
+      <div id="tab-board" class="tab-content active">
+        <div class="board-info-row">
+          <span id="board-hint" class="board-hint">같은 무기·칩을 합치거나 낮은 무기를 높은 무기에 흡수!</span>
+        </div>
+
+        <div class="board-container">
+          <svg id="synergy-svg" class="synergy-svg"></svg>
+          <div id="merge-grid" class="merge-grid"></div>
+        </div>
+
+        <div class="slot-panel">
+          <div id="slot-grid" class="slot-grid">
+            <div class="reel"></div><div class="reel"></div><div class="reel"></div>
+            <div class="reel"></div><div class="reel"></div><div class="reel"></div>
+            <div class="reel"></div><div class="reel"></div><div class="reel"></div>
+          </div>
+          <div class="slot-side">
+            <button id="btn-spin" class="action-btn spin-btn">
+              <span class="btn-title">🎰 SPIN</span>
+              <span id="cost-spin" class="btn-cost">28 G</span>
+            </button>
+            <button id="btn-gacha" class="action-btn gacha-btn" title="다이아로 랜덤 등급 총 뽑기">
+              <span class="btn-title">💎 총뽑기</span>
+              <span id="cost-gacha" class="btn-cost">15</span>
+            </button>
+            <div id="slot-result" class="slot-result">3줄 맞추면 강화! ★3개 = 잭팟</div>
+            <div id="trash-zone" class="trash-zone" title="여기로 드래그해서 판매">
+              <span>🗑️</span>
+              <small>판매</small>
+            </div>
+          </div>
+        </div>
+      </div>
     </main>
   </div>
+
+  <!-- Global Toast Layer (also visible in Lobby) -->
+  <div id="global-toast-layer" class="toast-layer global-toast"></div>
 
   <!-- Drag Ghost -->
   <div id="drag-ghost" class="drag-ghost hidden"></div>
@@ -120,6 +198,32 @@
       <div class="modal-title">🦊 오프라인 방치 보상!</div>
       <p id="offline-msg" class="modal-text"></p>
       <button id="btn-offline-ok" class="action-btn weapon-btn">보상 받기!</button>
+    </div>
+  </div>
+
+  <!-- Level-Up 3-Choice Skill Modal (Vampire Survivors-style) -->
+  <div id="levelup-modal" class="modal hidden">
+    <div class="modal-card levelup-card">
+      <div id="levelup-title" class="modal-title">⬆️ LEVEL UP! Lv.2</div>
+      <p class="modal-text">이번 판에 적용할 스킬을 1개 선택하세요!</p>
+      <div id="skill-choices" class="skill-choices"></div>
+    </div>
+  </div>
+
+  <!-- Run Result Modal (Stage Clear / Defeat) -->
+  <div id="result-modal" class="modal hidden">
+    <div class="modal-card result-card">
+      <div id="result-title" class="modal-title">🎉 STAGE CLEAR!</div>
+      <p id="result-sub" class="modal-text"></p>
+      <div id="result-stats" class="result-stats"></div>
+      <div class="result-actions">
+        <button id="btn-result-next" class="action-btn play-btn result-btn">
+          <span class="btn-title">▶ 다음 스테이지</span>
+        </button>
+        <button id="btn-result-lobby" class="action-btn result-lobby-btn">
+          <span class="btn-title">🏠 로비로 (강화)</span>
+        </button>
+      </div>
     </div>
   </div>
 
